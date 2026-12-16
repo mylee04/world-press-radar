@@ -1,0 +1,52 @@
+--- a/scripts/server-backup.py
++++ b/scripts/server-backup.py
+@@ -75,3 +75,4 @@
+-            if source.name == "national-inventory.sqlite3":
+-                # The federal snapshot repeats source evidence. Compress its
+-                # consistent SQLite backup instead of retaining three 600MB copies.
++            original_digest = None
++            if source.name in ("clinic-signals.sqlite3", "national-inventory.sqlite3"):
++                # Compress completed database copies while retaining their exact
++                # decoded identity and the existing three-snapshot history.
+@@ -78,0 +80 @@
++                raw_digest = hashlib.sha256()
+@@ -80 +82,4 @@
+-                    shutil.copyfileobj(incoming, outgoing)
++                    while chunk := incoming.read(1024 * 1024):
++                        raw_digest.update(chunk)
++                        outgoing.write(chunk)
++                original_digest = raw_digest.hexdigest()
+@@ -87 +92 @@
+-            manifest["databases"].append({"name": source.name, "file": destination.name, "bytes": destination.stat().st_size, "uncompressedBytes": original_size, "encoding": encoding, "sha256": digest})
++            manifest["databases"].append({"name": source.name, "file": destination.name, "bytes": destination.stat().st_size, "uncompressedBytes": original_size, "encoding": encoding, "sha256": digest, "uncompressedSha256": original_digest or digest})
+--- a/scripts/verify-server-backup.py
++++ b/scripts/verify-server-backup.py
+@@ -7 +6,0 @@
+-import shutil
+@@ -31,5 +30,15 @@
+-            if item.get("encoding") == "gzip":
+-                with gzip.open(source, "rb") as incoming, restored.open("wb") as outgoing:
+-                    shutil.copyfileobj(incoming, outgoing)
+-            else:
+-                shutil.copyfile(source, restored)
++            opener = gzip.open if item.get("encoding") == "gzip" else open
++            restored_digest = hashlib.sha256()
++            restored_bytes = 0
++            expected_bytes = item.get("uncompressedBytes")
++            with opener(source, "rb") as incoming, restored.open("wb") as outgoing:
++                while chunk := incoming.read(1024 * 1024):
++                    restored_bytes += len(chunk)
++                    if expected_bytes is not None and restored_bytes > expected_bytes:
++                        raise RuntimeError("Restored database size does not match its manifest")
++                    restored_digest.update(chunk)
++                    outgoing.write(chunk)
++            if expected_bytes is not None and restored_bytes != expected_bytes:
++                raise RuntimeError("Restored database size does not match its manifest")
++            if item.get("uncompressedSha256") is not None and restored_digest.hexdigest() != item["uncompressedSha256"]:
++                raise RuntimeError("Restored database digest does not match its manifest")
+--- a/deploy/oracle/clinic-signals-ru-backup.service
++++ b/deploy/oracle/clinic-signals-ru-backup.service
+@@ -20 +20,2 @@
+-MemoryMax=256M
++MemoryHigh=512M
++MemoryMax=1G

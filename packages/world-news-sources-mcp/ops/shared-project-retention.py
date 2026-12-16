@@ -79,7 +79,7 @@ def incomplete_backup(path):
     """Recognize only abandoned database-copy staging, never an unknown folder."""
     if not plain(path, True) or (path / 'manifest.json').exists():
         return False
-    allowed = {name + suffix for name in DATABASES for suffix in ('', '.gz', '-wal', '-shm')}
+    allowed = {name + suffix for name in DATABASES for suffix in ('', '.gz', '-wal', '-shm', '-journal')}
     entries = list(path.iterdir())
     return bool(entries) and all(file.name in allowed and plain(file)
         and file.stat().st_nlink == 1 for file in entries)

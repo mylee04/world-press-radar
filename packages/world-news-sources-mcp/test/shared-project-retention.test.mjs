@@ -197,6 +197,23 @@ print(json.dumps({"active_candidates": active["candidates"], "busy_removed": bus
 `), { active_candidates: [], busy_removed: [], busy_reason: 'backup_busy_or_staging_changed', changed_removed: [], changed_reason: 'tree_changed_since_preview', survives: 'changed staged copy' });
 });
 
+test('cleans a stale incomplete backup with a rollback journal while preserving original journals', () => {
+  assert.deepEqual(run(String.raw`
+parent = clinic / "backups"; parent.mkdir()
+(parent / ".backup.lock").write_text("")
+stage = parent / ".incomplete-abcdefgh"; stage.mkdir()
+for name in ["clinic-signals.sqlite3", "clinic-signals.sqlite3-journal"]:
+    file = stage / name; file.write_bytes(b"abandoned copy"); old(file)
+old(stage)
+original = clinic / "data/clinic-signals.sqlite3-journal"; original.write_bytes(b"live original journal")
+unknown = parent / ".incomplete-ijklmnop"; unknown.mkdir()
+(unknown / "original-journal").write_bytes(b"unknown original"); old(unknown)
+with patch.object(helper, "backup_service_idle", return_value=True):
+    result = helper.remove_candidates(plan("clinic-incomplete"), clinic, references=set())
+print(json.dumps({"removed": result["removed"] == [str(stage)], "original": original.read_text(), "unknown_preserved": unknown.exists()}))
+`), { removed: true, original: 'live original journal', unknown_preserved: true });
+});
+
 test('cleans only quiet webpack caches while protecting runtime files, busy builds and changed caches', () => {
   assert.deepEqual(run(String.raw`
 app = fbm / "app"
