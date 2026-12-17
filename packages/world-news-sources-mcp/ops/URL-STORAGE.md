@@ -1,10 +1,38 @@
 # Lossless activity URL storage
 
-Format 2 keeps each exact canonical URL in `urls`, with an integer primary key. `scope_urls`, `endpoint_urls` and `binding_urls` refer to that integer instead of repeating the URL string. Their composite primary keys use `WITHOUT ROWID`, avoiding a second copy of each relationship key. URL normalization, collection IDs, first/last discovery dates, scope baselines and source/country NEW rules are unchanged.
+Format 3 keeps each exact canonical URL and its stable integer ID. Repeated timestamp, publisher, endpoint, country, normalization and classification strings live once in `url_values`; URL and relationship records refer to their integer dictionary IDs. Dictionary values preserve the original text exactly. Last-observation updates compare the original text values, never dictionary-ID order. Per-row baseline, country and classification meanings remain unchanged.
+
+The long URL is stored once rather than repeated in a unique text index. A nonunique SHA256 index finds possible matches, followed by an exact full-URL comparison. Different URLs with the same hash remain different records. No URL identity, old scope membership or observation expires, and no approximate membership result contributes to NEW counts.
+
+Format 2 remains supported: it keeps URLs under integer IDs but repeats other strings in the relationship tables. Format 1 is also readable and writable by the compatible runtime. Ordinary opens do not migrate an existing ledger. Fresh compatibility ledgers still start at format 2; production conversion to format 3 is explicit. Public snapshots and retained monthly history keep their existing format.
+
+## Format 3 maintenance
+
+Finish the current scheduled activity/health job naturally, then hold its existing `state/run.lock`. Require both services idle, no writer lease or pending spool, a compatible runtime and the no-data-backup policy. Preview reads schema and physical metadata only:
+
+```sh
+node scripts/migrate-activity-dense-storage.mjs --db /absolute/path/activity.sqlite
+```
+
+The explicitly authorized conversion is:
+
+```sh
+node scripts/migrate-activity-dense-storage.mjs --db /absolute/path/activity.sqlite --apply --vacuum
+```
+
+One transaction creates the dictionary and replacement URL tables, verifies every mapped field and row count, preserves URL IDs and then replaces the old layout. Non-URL records, binding baselines and public snapshots are preserved separately by the operator workflow. Unknown constraints, dependent schema, orphan rows, active leases and mixed layouts fail closed. After commit, checkpoint and VACUUM reclaim the old pages. A later compaction failure does not undo the already committed format change; keep compatible v3 code active and inspect `conversion_committed` before recovery. The command creates no data backup and makes no publisher request.
+
+The preservation floor remains 50 GiB and the collector planning cap remains 16 GiB. Conversion checks a conservative staging allowance. Post-commit compaction budgets live occupied pages plus rewrite/WAL headroom, avoiding a false refusal caused by the temporarily inflated old-plus-new physical file. Compaction is not a periodic cleanup substitute when the freelist is empty.
+
+## Capacity planning after conversion
+
+The existing storage policy records `ledger_storage_epoch`. Old-format samples are never mixed with new-format growth, even when the database inode survives VACUUM. Until two real completed activity samples at least twelve hours apart exist in the new epoch, reports explicitly retain the old conservative planning baseline and mark the new format as unmeasured. Thereafter they use the maximum positive growth rate from up to seven completed samples, multiplied by 1.5, with a 1 MiB/day minimum. Quiet hourly samples and conversion shrinkage do not become a measured zero growth rate.
+
+Existing daily Telegram summaries carry the storage epoch and measurement state. A ledger forecast within sixty days warns early; within fourteen days it becomes urgent. The 16 GiB and 52/50 GiB guards remain. Exact lifetime identity necessarily grows with unique URLs: this format reduces current storage and bytes per new record, while the measured capacity horizon determines the next lossless storage or capacity decision. It does not promise infinite history on a fixed-size disk.
 
 New ledgers use format 2. Existing format 1 ledgers remain readable and writable by the new collector until explicitly migrated. Opening a ledger does not silently convert it. Public snapshots and retained monthly history keep their existing format.
 
-## Offline conversion
+## Historical format 1 to 2 conversion
 
 Activate a collector that supports both formats before conversion. Require the existing activity and health services to be idle, hold their shared `state/run.lock`, and require no writer lease or pending JSON spool. The CLI refuses a missing, empty, linked, unknown or mixed-format ledger. It reserves no disk space, but requires the 50 GiB floor plus a conservative temporary-space allowance before conversion and compaction. Other filesystem writers can still consume space.
 

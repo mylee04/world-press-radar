@@ -27,7 +27,7 @@ def timestamp(value):
     return result
 
 
-def previous_sample(history, identity, now):
+def previous_sample(history, identity, now, epoch="legacy"):
     """Use a real completed activity sample, separated by at least 12 hours."""
     if not history.exists():
         return None
@@ -40,6 +40,7 @@ def previous_sample(history, identity, now):
             hours = (now - timestamp(row["observed_at"])).total_seconds() / 3600
             if (row.get("report_version") == 1 and row.get("mode") == "activity"
                     and row.get("phase") == "after" and row.get("ledger_identity") == identity
+                    and row.get("ledger_storage_epoch", "legacy") == epoch
                     and 12 <= hours <= 168):
                 candidates.append(row)
         except (ValueError, KeyError, TypeError, AttributeError):
@@ -54,9 +55,9 @@ def severity(report):
     utilization = report["ledger_utilization_percent"]
     if free < report["filesystem_preflight_required_bytes"] or report["ledger_bytes"] >= report["ledger_cap_bytes"]:
         return 3
-    if free <= 55 * GIB or fs_days <= 3 or db_days <= 3 or utilization >= 90:
+    if free <= 55 * GIB or fs_days <= 3 or db_days <= 14 or utilization >= 90:
         return 2
-    if free <= 60 * GIB or fs_days <= 14 or db_days <= 14 or utilization >= 80:
+    if free <= 60 * GIB or fs_days <= 14 or db_days <= 60 or utilization >= 80:
         return 1
     return 0
 
@@ -70,7 +71,7 @@ def notification_due(state, level, now):
     return level > state.get("last_sent_level", 0) or elapsed >= DAY
 
 
-def cycle_growth(base, load, now):
+def cycle_growth(base, load, now, epoch="legacy"):
     paths = [base / "state/storage-budget" / ("activity-" + phase + "-latest.json") for phase in ("before", "after")]
     if not all(p.exists() for p in paths):
         return None
@@ -78,6 +79,8 @@ def cycle_growth(base, load, now):
     if (first.get("phase") != "before" or last.get("phase") != "after"
             or first.get("mode") != "activity" or last.get("mode") != "activity"
             or first.get("ledger_identity") != last.get("ledger_identity")
+            or first.get("ledger_storage_epoch", "legacy") != epoch
+            or last.get("ledger_storage_epoch", "legacy") != epoch
             or not 0 <= (timestamp(last["observed_at"]) - timestamp(first["observed_at"])).total_seconds() <= 8 * 3600
             or not 0 <= (now - timestamp(last["observed_at"])).total_seconds() <= 2 * DAY):
         return None
@@ -91,12 +94,19 @@ def message(report, level, growth):
     measured = report["filesystem_sample_status"] == "measured"
     basis = "공용 디스크의 최근 순감소" if measured else "보수적인 계획 기준(실측 표본 부족)"
     growth_text = "종료 표본 대기" if growth is None else f"{growth / 1024 ** 2:+.1f} MiB"
+    epoch = report.get("ledger_storage_epoch", "legacy")
+    capacity = ""
+    if epoch != "legacy":
+        pending = report.get("growth_measurement_state") != "measured_completed_activity"
+        detail = "새 구조 실측 대기, 이전 보수 계획 기준" if pending else f"완료 회차 실측에 {report.get('growth_safety_factor', 1.5):g}배 안전계수 적용"
+        capacity = f"저장 구조: {epoch}\n원장 증가율: {detail}\n"
     return (f"World Press Radar 저장공간 {labels[level]}\n"
         f"서버 여유: {report['filesystem_free_bytes'] / GIB:.1f} GiB\n"
         "수집 시작 기준: 52 GiB, 보존 여유 기준: 50 GiB\n"
         f"공용 공간 감소 추정: {rate:.2f} GiB/일 ({basis})\n"
         f"현재 추세의 52 GiB 도달 예상: 약 {fs_days:.1f}일\n"
         f"뉴스 원장(DB와 WAL): {report['ledger_bytes'] / GIB:.2f} GiB / 한도 16 GiB\n"
+        + capacity +
         f"최근 정기 수집의 원장 증가: {growth_text}\n"
         f"원장 한도 도달 계획값: 약 {report['ledger_forecast']['estimated_days_remaining']:.1f}일\n"
         "공용 공간에는 다른 프로젝트도 포함됩니다. 단기 추정이며 확보 공간을 보장하지 않습니다.\n"
@@ -129,7 +139,8 @@ def main():
             db = args.base / "state/activity.sqlite"
             stat = db.stat()
             identity = {"device": stat.st_dev, "inode": stat.st_ino}
-            previous = previous_sample(args.base / "state/storage-budget/history.jsonl", identity, now)
+            epoch = budget.storage_epoch(args.base)
+            previous = previous_sample(args.base / "state/storage-budget/history.jsonl", identity, now, epoch)
             report = budget.build_report(db, args.base, "before", "activity", 16384, previous, now)
             # This is a capacity sample, not evidence of a new collection cycle.
             report["sample_context"] = "hourly_capacity_monitor"
@@ -137,7 +148,7 @@ def main():
             level = severity(report)
             report["alert_level"] = level
             notify.save(directory / "latest.json", report)
-            text = message(report, level, cycle_growth(args.base, notify.load, now)) if level else None
+            text = message(report, level, cycle_growth(args.base, notify.load, now, epoch)) if level else None
         except Exception as error:
             # Only exception classes are public; URL exceptions can contain credentials.
             level = 3

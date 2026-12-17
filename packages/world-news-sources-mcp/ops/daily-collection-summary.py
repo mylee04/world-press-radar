@@ -103,7 +103,12 @@ def build_report(base, expected, service, status, parse_start, now):
 
 
 def matched_storage(base, result, load):
-    measured = {'growth_bytes': None, 'shared_filesystem_decline': None}
+    policy = base / 'state/storage-policy.json'
+    epoch = load(policy).get('ledger_storage_epoch', 'legacy') if policy.exists() else 'legacy'
+    if not isinstance(epoch, str) or not 1 <= len(epoch) <= 128:
+        raise ValueError('invalid_ledger_storage_epoch')
+    measured = {'growth_bytes': None, 'shared_filesystem_decline': None,
+        'ledger_storage_epoch': epoch, 'ledger_capacity': None}
     paths = [base / 'state/storage-budget' / ('activity-' + phase + '-latest.json') for phase in ('before', 'after')]
     if not result.get('finished_at') or not all(p.exists() for p in paths):
         return measured
@@ -111,9 +116,14 @@ def matched_storage(base, result, load):
     if (first.get('phase') == 'before' and last.get('phase') == 'after'
             and first.get('mode') == last.get('mode') == 'activity'
             and first.get('ledger_identity') == last.get('ledger_identity')
+            and first.get('ledger_storage_epoch', 'legacy') == epoch
+            and last.get('ledger_storage_epoch', 'legacy') == epoch
             and at(result['service_started_at']) <= at(first['observed_at']) <= at(result['finished_at']) <= at(last['observed_at'])
             and (at(last['observed_at']) - at(first['observed_at'])).total_seconds() <= 8 * 3600):
         measured['growth_bytes'] = last['ledger_bytes'] - first['ledger_bytes']
+        if last.get('report_version') == 1:
+            measured['ledger_capacity'] = {key: last.get(key) for key in (
+                'growth_measurement_state', 'forecast_daily_growth_bytes', 'growth_safety_factor', 'ledger_forecast')}
         decline = last.get('filesystem_measured_daily_decline_bytes')
         hours = last.get('filesystem_sample_elapsed_hours')
         if (result.get('state') == 'complete' and result.get('cycle_status') in ('completed', 'partial')
@@ -345,6 +355,18 @@ def message(result):
         growth = result.get('growth_bytes')
         lines += [f"원장 {result['ledger_bytes'] / 1024**3:.2f} GiB" + (f" / 이번 회차 {growth / 1024**2:+.1f} MiB" if growth is not None else ' / 회차 증가량 미확인'),
             f"공용 디스크 여유 {result['free_bytes'] / 1024**3:.1f} GiB"]
+        epoch = result.get('ledger_storage_epoch', 'legacy')
+        if epoch != 'legacy':
+            lines += ['원장 저장 구조: ' + epoch]
+            capacity = result.get('ledger_capacity') or {}
+            daily = capacity.get('forecast_daily_growth_bytes')
+            days = (capacity.get('ledger_forecast') or {}).get('estimated_days_remaining')
+            if (capacity.get('growth_measurement_state') == 'measured_completed_activity'
+                    and type(daily) is int and daily > 0 and type(days) in (int, float)
+                    and math.isfinite(days) and days >= 0):
+                lines += [f"원장 용량 계획: 완료 회차 실측 ×1.5, {daily / 1024**2:.1f} MiB/일 / 한도까지 약 {days:.1f}일"]
+            else:
+                lines += ['원장 용량 계획: 새 구조 실측 대기, 이전 보수 계획 기준 사용']
         shared = result.get('shared_filesystem_decline')
         lines += [f"공용 디스크 순감소 일환산 {shared['daily_bytes'] / 1024**3:.2f} GiB ({shared['sample_hours']:.1f}시간 표본·전체 프로젝트/정리 포함)"
             if shared is not None else '공용 디스크 순감소: 유효한 일간 표본 미확인',

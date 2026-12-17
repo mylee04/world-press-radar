@@ -8,6 +8,7 @@ import { normalizeArticleUrl, NORMALIZATION_VERSION } from './article-url.js';
 import { validateCollectionCycle, summarizeCollectionCycle, type CollectionCycle } from './quality-history.js';
 import { collectionNextDue, endpointDue, type CollectionScheduling, type DeferredEndpoint, type RetryAfterSource, type SchedulingState } from './collection-schedule.js';
 import { COMPACT_URL_SCHEMA, LEGACY_URL_SCHEMA, urlStorageVersion } from './activity-url-storage.js';
+import { DENSE_URL_SCHEMA, createDenseUrlWriter } from './activity-dense-storage.js';
 
 export type CollectionBinding = Pick<Source, 'id' | 'countryCode'>;
 export type Collection = { id: string; endpoint: Endpoint; checked_at: string; status: string; format: string | null; urls: string[]; reason: string | null; traffic: 'production' | 'inspection'; source_bindings?: CollectionBinding[];
@@ -36,13 +37,13 @@ export function collectionId(endpointId: string, checkedAt: string, urls: string
 }
 export class ActivityLedger {
   readonly db: DatabaseSync;
-  readonly urlStorageVersion: 1 | 2;
+  readonly urlStorageVersion: 1 | 2 | 3;
   constructor(path: string) {
     this.db = new DatabaseSync(path);
     try {
       this.db.exec('PRAGMA busy_timeout=5000');
       this.urlStorageVersion = urlStorageVersion(this.db) ?? 2;
-      this.db.exec(COMMON_ACTIVITY_SCHEMA + (this.urlStorageVersion === 1 ? LEGACY_URL_SCHEMA : COMPACT_URL_SCHEMA));
+      this.db.exec(COMMON_ACTIVITY_SCHEMA + (this.urlStorageVersion === 1 ? LEGACY_URL_SCHEMA : this.urlStorageVersion === 3 ? DENSE_URL_SCHEMA : COMPACT_URL_SCHEMA));
     } catch (error) { this.db.close(); throw error; }
   }
   close() { this.db.close(); }
@@ -163,12 +164,13 @@ export class ActivityLedger {
       // Child sitemap loc values never become observed article URLs.
       const urls = successful && !index ? [...new Map(collection.urls.map(raw => { const value = normalizeArticleUrl(raw); return [value.url, value] as const; })).values()] : [];
       const sourceNew: Record<string, number> = {}, countryNew: Record<string, number> = {}, baselineSources: string[] = [];
+      const dense = this.urlStorageVersion === 3 ? createDenseUrlWriter(this.db) : null;
       const urlKey = this.urlStorageVersion === 2 ? 'url_id' : 'url';
-      const upsertUrl = this.db.prepare(`INSERT INTO urls(url,normalization_version,kind,first_seen,last_seen) VALUES(?,?,?,?,?) ON CONFLICT(url) DO UPDATE SET last_seen=MAX(last_seen,excluded.last_seen) RETURNING ${this.urlStorageVersion === 2 ? 'id' : 'url'} AS url_key`);
-      const endpointUrl = this.db.prepare(`INSERT INTO endpoint_urls VALUES(?,?,?,?) ON CONFLICT(endpoint_id,${urlKey}) DO UPDATE SET last_seen=MAX(last_seen,excluded.last_seen)`);
-      const bindingUrl = this.db.prepare(`INSERT INTO binding_urls VALUES(?,?,?,?,?,?) ON CONFLICT(source_id,endpoint_id,${urlKey}) DO UPDATE SET last_seen=MAX(last_seen,excluded.last_seen)`);
-      const scope = this.db.prepare(`INSERT INTO scope_urls VALUES(?,?,?,?,?,?,?) ON CONFLICT(scope_kind,scope_id,${urlKey}) DO UPDATE SET last_seen=MAX(last_seen,excluded.last_seen)`);
-      const scopeExists = this.db.prepare(`SELECT 1 FROM scope_urls WHERE scope_kind=? AND scope_id=? AND ${urlKey}=?`);
+      const upsertUrl = dense ? null : this.db.prepare(`INSERT INTO urls(url,normalization_version,kind,first_seen,last_seen) VALUES(?,?,?,?,?) ON CONFLICT(url) DO UPDATE SET last_seen=MAX(last_seen,excluded.last_seen) RETURNING ${this.urlStorageVersion === 2 ? 'id' : 'url'} AS url_key`);
+      const endpointUrl = dense ? null : this.db.prepare(`INSERT INTO endpoint_urls VALUES(?,?,?,?) ON CONFLICT(endpoint_id,${urlKey}) DO UPDATE SET last_seen=MAX(last_seen,excluded.last_seen)`);
+      const bindingUrl = dense ? null : this.db.prepare(`INSERT INTO binding_urls VALUES(?,?,?,?,?,?) ON CONFLICT(source_id,endpoint_id,${urlKey}) DO UPDATE SET last_seen=MAX(last_seen,excluded.last_seen)`);
+      const scope = dense ? null : this.db.prepare(`INSERT INTO scope_urls VALUES(?,?,?,?,?,?,?) ON CONFLICT(scope_kind,scope_id,${urlKey}) DO UPDATE SET last_seen=MAX(last_seen,excluded.last_seen)`);
+      const scopeExists = dense ? null : this.db.prepare(`SELECT 1 FROM scope_urls WHERE scope_kind=? AND scope_id=? AND ${urlKey}=?`);
       const bindingStates = sources.map(source => ({ source, initialized: !!this.db.prepare('SELECT baseline_at FROM bindings WHERE source_id=? AND endpoint_id=?').get(source.id, collection.endpoint.id)?.baseline_at }));
       for (const { source, initialized } of bindingStates) {
         sourceNew[source.id] = 0; countryNew[source.countryCode] ??= 0;
@@ -177,19 +179,24 @@ export class ActivityLedger {
       const countryBaselines = [...new Set(sources.map(source => source.countryCode))]
         .map(country => ({ country, baseline: bindingStates.some(binding => binding.source.countryCode === country && !binding.initialized) }));
       for (const article of urls) {
-        const storedUrl = upsertUrl.get(article.url, NORMALIZATION_VERSION, article.kind, collection.checked_at, collection.checked_at)!.url_key;
-        endpointUrl.run(collection.endpoint.id, storedUrl, collection.checked_at, collection.checked_at);
+        const storedUrl = dense ? dense.upsertUrl(article.url, NORMALIZATION_VERSION, article.kind, collection.checked_at)
+          : upsertUrl!.get(article.url, NORMALIZATION_VERSION, article.kind, collection.checked_at, collection.checked_at)!.url_key;
+        if (dense) dense.endpoint(collection.endpoint.id, Number(storedUrl), collection.checked_at);
+        else endpointUrl!.run(collection.endpoint.id, storedUrl, collection.checked_at, collection.checked_at);
         // A newly initialized binding excludes its old archive from BOTH source and country NEW.
         // Country baseline wins when several bindings share the same endpoint on its first visit.
         for (const { country, baseline } of countryBaselines) {
-          const existed = scopeExists.get('country', country, storedUrl);
-          scope.run('country', country, storedUrl, collection.checked_at, collection.checked_at, +baseline, article.kind);
+          const existed = dense ? dense.scopeExists('country', country, Number(storedUrl)) : scopeExists!.get('country', country, storedUrl);
+          if (dense) dense.scope('country', country, Number(storedUrl), collection.checked_at, +baseline, article.kind);
+          else scope!.run('country', country, storedUrl, collection.checked_at, collection.checked_at, +baseline, article.kind);
           if (!existed && !baseline && article.kind === 'candidate') countryNew[country]++;
         }
         for (const { source, initialized } of bindingStates) {
-          bindingUrl.run(source.id, collection.endpoint.id, source.countryCode, storedUrl, collection.checked_at, collection.checked_at);
-          const existed = scopeExists.get('source', source.id, storedUrl);
-          scope.run('source', source.id, storedUrl, collection.checked_at, collection.checked_at, +!initialized, article.kind);
+          if (dense) dense.binding(source.id, collection.endpoint.id, source.countryCode, Number(storedUrl), collection.checked_at);
+          else bindingUrl!.run(source.id, collection.endpoint.id, source.countryCode, storedUrl, collection.checked_at, collection.checked_at);
+          const existed = dense ? dense.scopeExists('source', source.id, Number(storedUrl)) : scopeExists!.get('source', source.id, storedUrl);
+          if (dense) dense.scope('source', source.id, Number(storedUrl), collection.checked_at, +!initialized, article.kind);
+          else scope!.run('source', source.id, storedUrl, collection.checked_at, collection.checked_at, +!initialized, article.kind);
           if (!existed && initialized && article.kind === 'candidate') sourceNew[source.id]++;
         }
       }

@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { validateDenseUrlStorage } from './activity-dense-storage.js';
 
 // URL equality, normalization and discovery rules are unchanged by this format.
 export const LEGACY_URL_SCHEMA = `
@@ -27,7 +28,11 @@ const columns: Record<UrlTable, string[]> = {
   binding_urls: ['source_id', 'endpoint_id', 'country', 'url', 'first_seen', 'last_seen'],
 };
 
-export function urlStorageVersion(db: DatabaseSync): 1 | 2 | null {
+export function urlStorageVersion(db: DatabaseSync): 1 | 2 | 3 | null {
+  if (db.prepare("SELECT 1 FROM sqlite_schema WHERE name='url_values'").get()) {
+    validateDenseUrlStorage(db);
+    return 3;
+  }
   const definitions = TABLES.map(table => db.prepare('SELECT type,sql FROM sqlite_schema WHERE name=?').get(table));
   if (definitions.every(value => !value)) return null;
   if (definitions.some(value => value?.type !== 'table')) throw Error('UNKNOWN_URL_STORAGE_SCHEMA');
@@ -61,6 +66,7 @@ export function migrateActivityUrlStorage(db: DatabaseSync): UrlStorageMigration
   try {
     const version = urlStorageVersion(db);
     if (version === null) throw Error('EXISTING_URL_STORAGE_REQUIRED');
+    if (version === 3) throw Error('URL_STORAGE_ALREADY_NEWER_THAN_V2');
     if (db.prepare("SELECT 1 FROM sqlite_schema WHERE name='writer_lock'").get() && db.prepare('SELECT 1 FROM writer_lock LIMIT 1').get()) throw Error('URL_MIGRATION_WRITER_ACTIVE');
     if (version === 2) {
       const rows = counts(db); db.exec('COMMIT'); return { from: 2, to: 2, migrated: false, rows };

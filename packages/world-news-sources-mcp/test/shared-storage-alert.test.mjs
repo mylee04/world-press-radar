@@ -45,10 +45,10 @@ with tempfile.TemporaryDirectory(prefix="wns-storage-history-") as directory:
 
 test('applies shared-disk, forecast and ledger severity boundaries', () => {
   assert.deepEqual(run(String.raw`
-base = {"filesystem_free_bytes": 61 * helper.GIB, "filesystem_preflight_required_bytes": 52 * helper.GIB, "filesystem_preflight_forecast": {"estimated_days_remaining": 20}, "ledger_forecast": {"estimated_days_remaining": 20}, "ledger_bytes": 2 * helper.GIB, "ledger_cap_bytes": 16 * helper.GIB, "ledger_utilization_percent": 20}
+base = {"filesystem_free_bytes": 61 * helper.GIB, "filesystem_preflight_required_bytes": 52 * helper.GIB, "filesystem_preflight_forecast": {"estimated_days_remaining": 20}, "ledger_forecast": {"estimated_days_remaining": 80}, "ledger_bytes": 2 * helper.GIB, "ledger_cap_bytes": 16 * helper.GIB, "ledger_utilization_percent": 20}
 cases = [base, {**base, "filesystem_free_bytes": 60 * helper.GIB}, {**base, "filesystem_preflight_forecast": {"estimated_days_remaining": 14}}, {**base, "filesystem_preflight_forecast": {"estimated_days_remaining": 14.01}}, {**base, "ledger_forecast": {"estimated_days_remaining": 14}}, {**base, "filesystem_free_bytes": 55 * helper.GIB}, {**base, "filesystem_preflight_forecast": {"estimated_days_remaining": 3}}, {**base, "ledger_forecast": {"estimated_days_remaining": 3}}, {**base, "filesystem_free_bytes": 52 * helper.GIB}, {**base, "filesystem_free_bytes": 52 * helper.GIB - 1}, {**base, "ledger_bytes": 16 * helper.GIB}, {**base, "ledger_utilization_percent": 80}, {**base, "ledger_utilization_percent": 90}]
 print(json.dumps([helper.severity(value) for value in cases]))
-`), [0, 1, 1, 0, 1, 2, 2, 2, 2, 3, 3, 1, 2]);
+`), [0, 1, 1, 0, 2, 2, 2, 2, 2, 3, 3, 1, 2]);
 });
 
 test('stays quiet when healthy and suppresses repeated warnings until 24 hours while escalating immediately', () => {
@@ -103,4 +103,26 @@ with tempfile.TemporaryDirectory(prefix="wns-alert-stat-") as directory:
     print(json.dumps({"notify_imported": callable(notify.telegram), "opens_sqlite": report["opens_sqlite"], "filesystem_status": report["filesystem_sample_status"], "daily_decline": report["filesystem_measured_daily_decline_bytes"], "same_bytes": before == db.read_bytes(), "files": sorted(path.name for path in base.iterdir())}))
 `);
   assert.deepEqual(result, { notify_imported: true, opens_sqlite: false, filesystem_status: 'measured', daily_decline: 10 * 1024 ** 3, same_bytes: true, files: ['activity.sqlite'] });
+});
+
+test('plans at 60 days, escalates the ledger at 14 days and excludes other storage epochs', () => {
+  const result = run(String.raw`
+now = helper.timestamp("2026-10-19T12:00:00Z")
+identity = {"device": 1, "inode": 2}
+base = {"filesystem_free_bytes": 90 * helper.GIB, "filesystem_preflight_required_bytes": 52 * helper.GIB, "filesystem_preflight_forecast": {"estimated_days_remaining": 90}, "ledger_forecast": {"estimated_days_remaining": 61}, "ledger_bytes": 2 * helper.GIB, "ledger_cap_bytes": 16 * helper.GIB, "ledger_utilization_percent": 20}
+with tempfile.TemporaryDirectory(prefix="wns-alert-epoch-") as directory:
+    root = pathlib.Path(directory); history = root / "history.jsonl"
+    row = {"report_version": 1, "mode": "activity", "phase": "after", "ledger_identity": identity, "ledger_bytes": 100, "observed_at": "2026-10-18T12:00:00Z"}
+    history.write_text(json.dumps(row))
+    old = helper.previous_sample(history, identity, now, "url-storage-v3-test")
+    row["ledger_storage_epoch"] = "url-storage-v3-test"; history.write_text(json.dumps(row))
+    selected = helper.previous_sample(history, identity, now, "url-storage-v3-test")
+    report = {**base, "filesystem_forecast_daily_decline_bytes": 223834112, "filesystem_sample_status": "no_previous_sample", "ledger_storage_epoch": "url-storage-v3-test", "growth_measurement_state": "new_format_measurement_pending"}
+    print(json.dumps({"levels": [helper.severity({**base, "ledger_forecast": {"estimated_days_remaining": days}}) for days in [60.01, 60, 14.01, 14]], "old": old, "new_epoch": selected["ledger_storage_epoch"], "pending": helper.message(report, 1, None), "measured": helper.message({**report, "growth_measurement_state": "measured_completed_activity", "growth_safety_factor": 1.5}, 1, 42)}))
+`);
+  assert.deepEqual(result.levels, [0, 1, 1, 2]);
+  assert.equal(result.old, null);
+  assert.equal(result.new_epoch, 'url-storage-v3-test');
+  assert.match(result.pending, /저장 구조: url-storage-v3-test\n원장 증가율: 새 구조 실측 대기, 이전 보수 계획 기준/);
+  assert.match(result.measured, /완료 회차 실측에 1\.5배 안전계수 적용/);
 });

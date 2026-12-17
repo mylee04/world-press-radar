@@ -11,6 +11,7 @@ import json
 import math
 import os
 from pathlib import Path
+import re
 import sys
 
 GIB = 1024 ** 3
@@ -20,13 +21,30 @@ GROWTH_RESERVE_BYTES = 2 * GIB
 BASELINE_DAILY_GROWTH_BYTES = 223834112
 MINIMUM_SAMPLE_HOURS = 12
 WARNING_DAYS = 14
+PLANNING_DAYS = 60
+LEGACY_EPOCH = "legacy"
+HISTORY_BYTES = 256 * 8192
+GROWTH_SAFETY_FACTOR = 1.5
 
 
 def utc_text(value):
     return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
-def previous_sample_window(previous, identity, at):
+def storage_epoch(base):
+    path = Path(base) / "state/storage-policy.json"
+    if not path.exists():
+        return LEGACY_EPOCH
+    if path.is_symlink() or path.stat().st_size > 65536:
+        raise ValueError("Invalid storage policy file")
+    policy = json.loads(path.read_text())
+    epoch = policy.get("ledger_storage_epoch", LEGACY_EPOCH)
+    if not isinstance(epoch, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}", epoch):
+        raise ValueError("Invalid ledger storage epoch")
+    return epoch
+
+
+def previous_sample_window(previous, identity, at, epoch=LEGACY_EPOCH):
     if previous is None:
         return "no_previous_sample", None
     try:
@@ -34,6 +52,8 @@ def previous_sample_window(previous, identity, at):
             return "invalid_previous_sample", None
         if previous.get("ledger_identity") != identity:
             return "ledger_identity_changed", None
+        if previous.get("ledger_storage_epoch", LEGACY_EPOCH) != epoch:
+            return "storage_epoch_changed", None
         prior_at = datetime.fromisoformat(previous["observed_at"].replace("Z", "+00:00"))
         if prior_at.tzinfo is None:
             return "invalid_previous_sample", None
@@ -47,8 +67,8 @@ def previous_sample_window(previous, identity, at):
         return "invalid_previous_sample", None
 
 
-def previous_growth(previous, identity, total_bytes, at):
-    status, hours = previous_sample_window(previous, identity, at)
+def previous_growth(previous, identity, total_bytes, at, epoch=LEGACY_EPOCH):
+    status, hours = previous_sample_window(previous, identity, at, epoch)
     if status != "measured":
         return None, status, hours
     try:
@@ -63,8 +83,8 @@ def previous_growth(previous, identity, total_bytes, at):
         return None, "invalid_previous_sample", hours
 
 
-def previous_filesystem_decline(previous, identity, free_bytes, at):
-    status, hours = previous_sample_window(previous, identity, at)
+def previous_filesystem_decline(previous, identity, free_bytes, at, epoch=LEGACY_EPOCH):
+    status, hours = previous_sample_window(previous, identity, at, epoch)
     if status != "measured":
         return None, status, hours
     try:
@@ -92,6 +112,50 @@ def forecast(headroom, daily_growth, at):
     return {"estimated_days_remaining": round(days, 2), "estimated_limit_at": estimated_at}
 
 
+def completed_activity_growth(base, identity, epoch, at, previous=None, current=None):
+    """Use completed cycle pairs, never a quiet hourly DB sample as zero growth."""
+    history = Path(base) / "state/storage-budget/history.jsonl"
+    rows = []
+    if history.exists():
+        descriptor = os.open(history, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+        with os.fdopen(descriptor, "rb") as stream:
+            if os.fstat(stream.fileno()).st_size > HISTORY_BYTES:
+                raise ValueError("Storage history exceeds its retained bound")
+            for line in stream.read(HISTORY_BYTES + 1).splitlines():
+                if len(line) > 8192:
+                    continue
+                try:
+                    rows.append(json.loads(line))
+                except (ValueError, UnicodeDecodeError):
+                    continue
+    rows.extend(row for row in (previous, current) if row is not None)
+    selected = {}
+    for row in rows:
+        try:
+            observed = datetime.fromisoformat(row["observed_at"].replace("Z", "+00:00"))
+            hours = (at - observed).total_seconds() / 3600
+            size = row["ledger_bytes"]
+            if (row.get("report_version") == 1 and row.get("mode") == "activity"
+                    and row.get("phase") == "after" and row.get("ledger_identity") == identity
+                    and row.get("ledger_storage_epoch", LEGACY_EPOCH) == epoch
+                    and row.get("sample_context") != "hourly_capacity_monitor"
+                    and observed.tzinfo is not None and 0 <= hours <= 168
+                    and type(size) is int and size >= 0):
+                selected[observed] = size
+        except (AttributeError, KeyError, TypeError, ValueError, OverflowError):
+            continue
+    samples = sorted(selected.items())[-7:]
+    windows = []
+    for (first_at, first_bytes), (last_at, last_bytes) in zip(samples, samples[1:]):
+        hours = (last_at - first_at).total_seconds() / 3600
+        if hours >= MINIMUM_SAMPLE_HOURS and last_bytes > first_bytes:
+            windows.append((math.ceil((last_bytes - first_bytes) * 24 / hours), hours))
+    if not windows:
+        return {"samples": len(samples), "positive_windows": 0, "daily_bytes": None, "hours": None}
+    daily, hours = max(windows, key=lambda item: item[0])
+    return {"samples": len(samples), "positive_windows": len(windows), "daily_bytes": daily, "hours": hours}
+
+
 def build_report(db, base, phase, mode, max_db_mib=16384, previous=None, at=None):
     if isinstance(max_db_mib, bool) or not isinstance(max_db_mib, int) or not 1 <= max_db_mib <= 16384:
         raise ValueError("max-db-mib must be an integer from 1 to 16384")
@@ -115,9 +179,30 @@ def build_report(db, base, phase, mode, max_db_mib=16384, previous=None, at=None
     fs = os.statvfs(base)
     free_bytes = fs.f_bavail * fs.f_frsize
     identity = {"device": db_stat.st_dev, "inode": db_stat.st_ino}
-    measured, sample_status, elapsed_hours = previous_growth(previous, identity, total_bytes, at)
+    epoch = storage_epoch(base)
+    measured, sample_status, elapsed_hours = previous_growth(previous, identity, total_bytes, at, epoch)
     daily_growth = max(BASELINE_DAILY_GROWTH_BYTES, measured or 0)
-    filesystem_decline, filesystem_sample_status, filesystem_elapsed_hours = previous_filesystem_decline(previous, identity, free_bytes, at)
+    growth_basis = "measured_above_baseline" if measured is not None and measured > BASELINE_DAILY_GROWTH_BYTES else "baseline_floor"
+    provenance = "operator-supplied recent two-cycle growth estimate"
+    growth_state, completed = "legacy_planning", {"samples": 0, "positive_windows": 0}
+    if epoch != LEGACY_EPOCH:
+        current = {"report_version": 1, "mode": mode, "phase": phase, "observed_at": utc_text(at),
+            "ledger_identity": identity, "ledger_storage_epoch": epoch, "ledger_bytes": total_bytes} if mode == "activity" and phase == "after" else None
+        completed = completed_activity_growth(base, identity, epoch, at, previous, current)
+        measured, elapsed_hours = completed["daily_bytes"], completed["hours"]
+        if measured is None:
+            daily_growth = BASELINE_DAILY_GROWTH_BYTES
+            growth_basis = "legacy_planning_baseline_new_format_pending"
+            provenance = "legacy planning baseline; new format not measured"
+            growth_state = "new_format_measurement_pending"
+            if sample_status != "storage_epoch_changed":
+                sample_status = "completed_activity_samples_pending"
+        else:
+            daily_growth = max(MIB, math.ceil(measured * GROWTH_SAFETY_FACTOR))
+            growth_basis = "completed_activity_rate_with_safety_factor"
+            provenance = "maximum positive rate from up to seven same-epoch completed activity samples, multiplied by 1.5 with a 1 MiB/day minimum"
+            growth_state, sample_status = "measured_completed_activity", "measured"
+    filesystem_decline, filesystem_sample_status, filesystem_elapsed_hours = previous_filesystem_decline(previous, identity, free_bytes, at, epoch)
     filesystem_daily_decline = max(daily_growth, filesystem_decline or 0)
     cap_bytes = max_db_mib * MIB
     required_free = FLOOR_BYTES + GROWTH_RESERVE_BYTES
@@ -131,6 +216,8 @@ def build_report(db, base, phase, mode, max_db_mib=16384, previous=None, at=None
         warnings.append("ledger_utilization_at_least_80_percent")
     if ledger_forecast["estimated_days_remaining"] <= WARNING_DAYS:
         warnings.append("ledger_cap_within_14_days")
+    if ledger_forecast["estimated_days_remaining"] <= PLANNING_DAYS:
+        warnings.append("ledger_cap_within_60_days")
     if free_bytes < FLOOR_BYTES:
         warnings.append("filesystem_free_below_50_gib_floor")
     if free_bytes < required_free:
@@ -139,7 +226,8 @@ def build_report(db, base, phase, mode, max_db_mib=16384, previous=None, at=None
         warnings.append("filesystem_preflight_within_14_days")
     return {
         "report_version": 1, "observed_at": utc_text(at), "mode": mode, "phase": phase,
-        "ledger_identity": identity, "db_bytes": db_stat.st_size, "wal_bytes": wal_bytes,
+        "ledger_identity": identity, "ledger_storage_epoch": epoch,
+        "db_bytes": db_stat.st_size, "wal_bytes": wal_bytes,
         "ledger_bytes": total_bytes, "collector_max_db_mib": max_db_mib,
         "ledger_cap_bytes": cap_bytes, "ledger_headroom_bytes": max(0, cap_bytes - total_bytes),
         "ledger_utilization_percent": round(total_bytes / cap_bytes * 100, 2),
@@ -148,13 +236,18 @@ def build_report(db, base, phase, mode, max_db_mib=16384, previous=None, at=None
         "sample_status": sample_status, "sample_elapsed_hours": elapsed_hours,
         "measured_daily_growth_bytes": measured,
         "forecast_daily_growth_bytes": daily_growth,
-        "forecast_growth_basis": "measured_above_baseline" if measured is not None and measured > BASELINE_DAILY_GROWTH_BYTES else "baseline_floor",
+        "forecast_growth_basis": growth_basis, "growth_measurement_state": growth_state,
+        "completed_activity_sample_count": completed["samples"],
+        "positive_completed_activity_windows": completed["positive_windows"],
+        "growth_safety_factor": GROWTH_SAFETY_FACTOR if growth_state == "measured_completed_activity" else None,
+        "forecast_minimum_daily_growth_bytes": MIB if epoch != LEGACY_EPOCH else None,
         "filesystem_sample_status": filesystem_sample_status,
         "filesystem_sample_elapsed_hours": filesystem_elapsed_hours,
         "filesystem_measured_daily_decline_bytes": filesystem_decline,
         "filesystem_forecast_daily_decline_bytes": filesystem_daily_decline,
         "filesystem_forecast_rate_basis": "measured_total_filesystem_decline" if filesystem_decline is not None and filesystem_decline > daily_growth else "conservative_news_growth",
         "baseline": {"bytes_per_day": BASELINE_DAILY_GROWTH_BYTES, "provenance": "operator-supplied recent two-cycle growth estimate"},
+        "forecast_growth_provenance": provenance,
         "ledger_forecast": ledger_forecast, "filesystem_preflight_forecast": filesystem_preflight_forecast,
         "filesystem_floor_forecast": filesystem_floor_forecast,
         "forecast_is_guarantee": False, "other_filesystem_writers_modeled": False,

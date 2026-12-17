@@ -163,3 +163,30 @@ print(json.dumps({"complete": helper.message(base), "unknown": helper.message({*
   assert.doesNotMatch(result.failed, /정상 종료/);
   assert.ok(Object.values(result).every(value => !value.includes(String.fromCodePoint(0x2014))));
 });
+
+test('labels new-format capacity as pending or measured and never attributes an earlier epoch to the current one', () => {
+  const result = run(String.raw`
+with tempfile.TemporaryDirectory(prefix="wns-daily-epoch-") as directory:
+    base = pathlib.Path(directory); storage = base / "state/storage-budget"; storage.mkdir(parents=True)
+    epoch = "url-storage-v3-test"
+    (base / "state/storage-policy.json").write_text(json.dumps({"ledger_storage_epoch": epoch}))
+    report = {"day": "2026-10-23", "state": "complete", "cycle_status": "completed", "service_started_at": "2026-10-23T03:00:24Z", "finished_at": "2026-10-23T03:43:00Z", "ledger_bytes": 4 * 1024**3, "free_bytes": 90 * 1024**3}
+    first = {"phase": "before", "mode": "activity", "ledger_identity": {"inode": 1}, "observed_at": "2026-10-23T03:01:00Z", "ledger_bytes": 100}
+    last = {**first, "report_version": 1, "phase": "after", "observed_at": "2026-10-23T03:44:00Z", "ledger_bytes": 140}
+    def selected(before, after):
+        (storage / "activity-before-latest.json").write_text(json.dumps(before))
+        (storage / "activity-after-latest.json").write_text(json.dumps(after))
+        return helper.matched_storage(base, report, lambda p: json.loads(p.read_text()))
+    prior = selected(first, last)
+    first["ledger_storage_epoch"] = epoch; last["ledger_storage_epoch"] = epoch
+    pending = selected(first, {**last, "growth_measurement_state": "new_format_measurement_pending"})
+    measured = selected(first, {**last, "growth_measurement_state": "measured_completed_activity", "forecast_daily_growth_bytes": 24 * 1024**2, "growth_safety_factor": 1.5, "ledger_forecast": {"estimated_days_remaining": 512}})
+    print(json.dumps({"prior_growth": prior["growth_bytes"], "epoch": prior["ledger_storage_epoch"], "pending": helper.message({**report, **pending}), "measured": helper.message({**report, **measured})}))
+`);
+  assert.equal(result.prior_growth, null);
+  assert.equal(result.epoch, 'url-storage-v3-test');
+  assert.match(result.pending, /원장 저장 구조: url-storage-v3-test/);
+  assert.match(result.pending, /새 구조 실측 대기, 이전 보수 계획 기준 사용/);
+  assert.match(result.measured, /완료 회차 실측 ×1\.5, 24\.0 MiB\/일 \/ 한도까지 약 512\.0일/);
+  assert.ok(result.measured.length < 3900);
+});
