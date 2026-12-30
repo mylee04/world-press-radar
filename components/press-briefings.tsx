@@ -12,11 +12,13 @@ import { PressReadiness } from './press-readiness';
 import { PressSummary } from './press-summary';
 import { outline } from '@/lib/press-overview';
 import demoSuggestions from '@/data/domestic-summary-preview.json';
+import { PlateEditor } from './press-plates';
+import type { ClipPage } from '@/lib/press-ebook';
 import { ForeignReport } from './foreign-report';
 
 const states={draft:'검수 대기',approved:'승인 완료',queued:'전송 예약',sending:'전송 중',sent:'수신 서버 접수',failed:'전송 결과 미확인'};
 type Command=Record<string,unknown>;
-type Props={pending?:{current:boolean};watch:Watch;demo:boolean;local:boolean;send:(q:Command)=>Promise<Board>};
+type Props={pending?:{current:boolean};watch:Watch;demo:boolean;local:boolean;loadClips:(q:Command)=>Promise<{clips:ClipPage[]}>;send:(q:Command)=>Promise<Board>};
 
 const timestamp=(at:number)=>new Date(at+9*3600000).toISOString().slice(0,23).replace('T',' ');
 function DeliveryEvidence({b}:{b:Brief}){
@@ -49,13 +51,16 @@ function DeliveryEvidence({b}:{b:Brief}){
         <br/>전송 시작 {timestamp(d.startedAt)}
         <br/>{d.receivedAt?'수신 서버 접수 '+timestamp(d.receivedAt):d.resultAt?'접수 미확인 '+timestamp(d.resultAt):'응답 대기'}
         {d.httpStatus&&' · HTTP '+d.httpStatus}
+        {d.files?.map(f=><span className="pb-file" key={f.format}>
+          {d.receivedAt?'파일 대조 완료':'수신 미확인'} · {f.name} · {f.bytes.toLocaleString('ko-KR')}바이트<br/>SHA-256 {f.sha256}
+        </span>)}
       </p>)}
     </details>}
-    <p className="fm-dim">접수 시각은 등록된 수신 서버에서 성공 응답을 받은 시각입니다. 기관의 뷰어 등록, 파일 납품, 담당자 열람 여부는 별도 확인이 필요합니다. 수정 요청 기록부터 재접수까지 10분은 내부 목표입니다.</p>
+    <p className="fm-dim">접수 시각은 등록된 수신 서버에서 성공 응답을 받은 시각입니다. 파일 전송은 각 파일의 검증값까지 일치해야 접수로 기록합니다. 기관 전산망 등록과 담당자 열람은 별도 확인이 필요합니다. 수정 요청 기록부터 재접수까지 10분은 내부 목표입니다.</p>
   </div>;
 }
 
-export function PressBriefings({watch,demo,local,send,pending}:Props) {
+export function PressBriefings({watch,demo,local,send,pending,loadClips}:Props) {
   const [board,setBoard]=useState<Board>();
   const [settings,setSettings]=useState<Schedule>(defaultSchedule);
   const [day,setDay]=useState('');
@@ -71,9 +76,26 @@ export function PressBriefings({watch,demo,local,send,pending}:Props) {
   const [error,setError]=useState('');
   const storage=useRef<BriefWatch['desk']>(undefined);
   const sequence=useRef(0);
+  const localFiles=useRef(new Map<string,ClipPage[]>());
+  const [loaded,setLoaded]=useState<{id:string;clips:ClipPage[]}>();
+  const [plateError,setPlateError]=useState('');
   const now=demo?Date.parse(watch.scan!.at):Date.now();
   const s=board?.schedule??defaultSchedule;
   const b=board?.selected;
+  const plateId=b?.plates?.id;
+  const clips=plateId&&loaded?.id===plateId?loaded.clips:undefined;
+  const waiting=!!plateId&&!clips;
+  const formats=board?.target?.formats?.map(f=>({pdf:'PDF',ebook:'전자책 HTML',hwpx:'한글 HWPX'})[f]).join(' · ');
+  useEffect(()=>{
+    let current=true;
+    setPlateError('');
+    if(!editing||!plateId||!b||clips)return;
+    const request=local?Promise.resolve({clips:localFiles.current.get(plateId)!}):
+      loadClips({key:b.key,created:b.created,plateId});
+    void request.then(data=>{if(current)setLoaded({id:plateId,clips:data.clips});})
+      .catch(()=>{if(current)setPlateError('지면을 불러올 수 없습니다. 보고서를 닫았다가 다시 열거나 파일을 교체하세요.');});
+    return ()=>{current=false;};
+  },[editing,plateId,local]);
   const early=!!b&&earlyFor===b.key&&b.issue.due-b.issue.prepare>=120000;
   const correction=b?.corrections?.length??0;
   const retry=!!b&&!!b.deliveries?.some(d=>d.revision===correction && d.approvedAt===b.approvedAt);
@@ -95,9 +117,16 @@ export function PressBriefings({watch,demo,local,send,pending}:Props) {
     try{
       const command={key:b?.key,version:b?.version,created:b?.created,revision:board?.revision,...q};
       const w={...watch,desk:storage.current};
-      const data=local?briefCommand(w,command,now):await send(command);
+      const added=q.op==='attach'?(q.project as {clips:ClipPage[]}).clips:undefined;
+      const ref=local&&added?{id:crypto.randomUUID(),sha256:'',count:added.length,bytes:0}:undefined;
+      const data=local?briefCommand(w,command,now,undefined,ref):await send(command);
       if(seq!==sequence.current)return;
       if(local)storage.current=w.desk;
+      if(plateId&&(q.op==='detach'||added))localFiles.current.delete(plateId);
+      if(added&&data.selected?.plates){
+        if(ref)localFiles.current.set(ref.id,added);
+        setLoaded({id:data.selected.plates.id,clips:added});
+      }else if(plateId!==data.selected?.plates?.id)setLoaded(undefined);
       if(demo && data.selected){
         const samples=demoSuggestions as Record<string,Suggestion>;
         data.selected.suggestions=Object.fromEntries(data.selected.rows.map((r,i)=>[i,samples[r.article.title]]));
@@ -187,7 +216,7 @@ export function PressBriefings({watch,demo,local,send,pending}:Props) {
   const overview=b?.overview??digest?.overview??'';
   const fillable=b?.edits.filter((e,i)=>e.include&&!e.summary.trim()&&b.suggestions?.[i]?.summary).length??0;
   const missing=b?.edits.some((e,i)=>semanticInput(b.rows[i].article)&&!e.summary.trim()&&!b.suggestions?.[i]?.summary);
-  const save=(op:'save'|'approve')=>b&&run({op,overview,edits:b.edits,reviewer:b.reviewer,basis:b.basis,rights},
+  const save=(op:'save'|'approve')=>b&&run({op,overview,edits:b.edits,reviewer:b.reviewer,basis:b.basis,rights,plateId,plateRights:!!clips&&rights},
     op==='approve'?'승인했습니다. 아래에서 문서를 확인하세요.':'초안을 저장했습니다.');
   const content=b&&editing;
   return <>
@@ -251,7 +280,7 @@ export function PressBriefings({watch,demo,local,send,pending}:Props) {
           }}>{existing?'보고서 열기':'초안 만들기'}</button>
           {board.cards.length>0&&<label>저장된 보고서<select value={b?.key??''} onChange={e=>{
             if(mayLeave()){setEditing(true);void run({op:'open',key:e.target.value});}
-          }}>{board.cards.map(c=><option key={c.key} value={c.key}>{c.key} · {states[c.status]}</option>)}</select></label>}
+          }}>{board.cards.map(c=><option key={c.key} value={c.key}>{c.key} · {states[c.status]}{c.publishedAt?' · 서가 등록':''}</option>)}</select></label>}
         </div>
         <p className="fm-dim">{invalid || (issue && (existing?'저장된 회차가 있습니다.':
           kst(issue.start)+'부터 '+kst(issue.end)+' 전까지 · 전체 권역 후보 '+issueRows(watch,issue).length+'건'+(issue.end>now?' · 집계 후 생성 가능':'')))}</p>
@@ -264,13 +293,17 @@ export function PressBriefings({watch,demo,local,send,pending}:Props) {
           {content&&<>
             <p className="fm-dim">{kst(b.issue.start)}부터 {kst(b.issue.end)} 전까지 · 마감 {kst(b.issue.due)} KST</p>
             <DeliveryEvidence b={b}/>
+            {waiting&&<p role="status" className={plateError?'pb-warn':'fm-dim'}>{plateError||'편집본을 불러오는 중입니다.'}</p>}
             {b.partial&&<p className="pb-warn">일부 자료입니다. 수집 누락, 최근 조회 시각과 보관 한도를 확인하세요.</p>}
             {editor&&<>
               <div className="fm-line">
                 <p className="fm-dim">보관 중인 후보를 최대 {pressRowLimit}건까지 담습니다. 자동 요약은 포함된 기사부터 시작합니다. 다시 모으면 기존 편집 내용이 초기화됩니다.</p>
                 <button onClick={()=>{if(window.confirm('이 초안의 편집 내용을 지우고 같은 기간의 후보를 다시 모을까요?'))void run({op:'rebuild'});}}>후보 다시 모으기</button>
               </div>
-              {b.rows.length===0?<p>이 기간에 보관된 후보가 없습니다. 수집 상태와 기간을 확인하세요.</p>:<>
+              <PlateEditor key={b.created} local={local} dirty={dirty} attached={b.plates?.count??0} clips={clips}
+                attach={items=>void run({op:'attach',project:{version:1,clips:items},storageRights:true},'편집본을 연결했습니다. 발행일과 지면을 확인하세요.')}
+                detach={()=>void run({op:'detach'},'편집본을 삭제했습니다.')}/>
+              {b.rows.length===0?<p>이 기간에 보관된 웹 기사가 없습니다. 지면만으로도 승인할 수 있습니다.</p>:<>
                 <p className="pb-draft">{pressInsights(b.rows,demo).draft}</p>
                 <div className="fm-tools">
                   {board.generating&&<span role="status">기사별 AI 초안을 만들고 있습니다. 검수 중인 내용은 유지됩니다.</span>}
@@ -295,6 +328,8 @@ export function PressBriefings({watch,demo,local,send,pending}:Props) {
                     {v.include&&<label>검수 요약 {i+1}<textarea rows={2} maxLength={800} value={v.summary} placeholder="원문에서 확인한 사실을 한국어로 작성하세요." onChange={e=>edit(i,{summary:e.target.value})}/></label>}
                   </article>;
                 })}
+              </>}
+              {(!!b.rows.length||!!b.plates)&&<>
                 <div className="ps-overview">
                   <div className="fm-line"><b>주요 동향 · 요약 {digest?.total}건 · 보도 묶음 {digest?.groups}개</b>
                     {overview!==digest?.overview&&<button onClick={()=>patch({overview:undefined})}>자동 구성으로 돌아가기</button>}</div>
@@ -306,10 +341,10 @@ export function PressBriefings({watch,demo,local,send,pending}:Props) {
                   <label>검수자<input maxLength={50} value={b.reviewer} onChange={e=>patch({reviewer:e.target.value})}/></label>
                   <label>제공 근거<input maxLength={200} placeholder="계약명 또는 이용허락 범위" value={b.basis} onChange={e=>patch({basis:e.target.value})}/></label>
                 </div>
-                <label className="fm-check"><input type="checkbox" checked={rights} onChange={e=>setRights(e.target.checked)}/>{demo?'가상 기사로 승인 절차를 연습합니다.':'주요 동향, 포함 기사의 원문과 요약, 제공 권한을 확인했습니다.'}</label>
+                <label className="fm-check"><input type="checkbox" checked={rights} onChange={e=>setRights(e.target.checked)}/>{demo?'가상 기사로 승인 절차를 연습합니다.':b.plates?'웹 기사와 지면 편집본을 검수하고, 보관 및 제공 권한을 확인했습니다.':'주요 동향, 포함 기사의 원문과 요약, 제공 권한을 확인했습니다.'}</label>
                 <div className="fm-tools">
                   <button onClick={()=>void save('save')}>초안 저장</button>
-                  <button className="fm-primary" disabled={!rights||!count} onClick={()=>void save('approve')}>{correction?'수정본 재승인':'보고서 승인'}</button>
+                  <button className="fm-primary" disabled={!rights||(!count&&!clips)||waiting} onClick={()=>void save('approve')}>{correction?'수정본 재승인':'보고서 승인'}</button>
                 </div>
               </>}
             </>}
@@ -317,8 +352,22 @@ export function PressBriefings({watch,demo,local,send,pending}:Props) {
               {b.issue.daily?<p className="fm-dim">하루 한 번 제공하는 조간 합본입니다.</p>:board.daily?<div className="fm-tools">
                 <button aria-pressed={!daily} onClick={()=>setDaily(false)}>회차 승인본</button>
                 <button aria-pressed={daily} onClick={()=>setDaily(true)}>조간·석간 통합 일일 브리핑</button>
-              </div>:<p className="fm-dim">같은 날의 조간과 석간을 연속된 집계 구간으로 모두 승인하면 일일 브리핑이 만들어집니다.</p>}
+              </div>:<p className="fm-dim">웹 기사만 담은 조간과 석간을 연속된 구간으로 모두 승인하면 일일 브리핑이 만들어집니다. 지면은 회차별 승인본에 포함됩니다.</p>}
               <p>{b.key} · 검수 {b.reviewer} · 승인 {kst(b.approvedAt!)} KST</p>
+              {!(daily&&board.daily)&&<div className="pb-plates">
+                <div className="fm-tools">
+                  <b>전자책 {b.plates?'· 지면 '+b.plates.count+'건 포함':''}</b>
+                  {!local&&<button disabled={b.status==='sending'||(waiting&&!b.publishedAt)} onClick={()=>{
+                    const message=b.publishedAt?'내부 서가에서 이 판을 내릴까요? 이미 저장된 사본은 남습니다.':
+                      '이 승인본을 현재 계정의 내부 서가에서 열람할 수 있도록 등록할까요?';
+                    if(window.confirm(message))void run({op:b.publishedAt?'withdraw':'publish',confirm:true},
+                      b.publishedAt?'서가에서 내렸습니다.':'내부 서가에 등록했습니다.');
+                  }}>{b.publishedAt?'서가에서 내리기':'서가에 등록'}</button>}
+                  <a href="/monitor/library/">내부 서가 보기</a>
+                </div>
+                <p className="fm-dim">{b.publishedAt?'등록 '+timestamp(b.publishedAt)+' KST · '+(b.publishedAt<=b.issue.due?'정시':'마감 후')+' · 수정 시 서가에서 내려갑니다.':
+                  local?'이 화면에서는 전자책을 내 기기에 저장할 수 있습니다.':'현재 계정에서 최대 7일간 열람할 수 있습니다. 기관 전산망 등록은 별도입니다.'}</p>
+              </div>}
               {b.status==='failed'&&<p className="pb-warn">전송 결과가 불확실합니다. 중복 전송을 피하려면 수신처에 접수 여부부터 확인하세요.</p>}
               <div className="fm-tools">
                 {['approved','queued','failed'].includes(b.status)&&<button onClick={()=>{
@@ -331,12 +380,15 @@ export function PressBriefings({watch,demo,local,send,pending}:Props) {
                     <input type="checkbox" checked={early} onChange={e=>setEarlyFor(e.target.checked?b.key:'')}/>
                     마감 2분 전부터 전송 (마감에 시작하면 접수가 늦어질 수 있습니다)
                   </label>}
-                  <button disabled={!!b.original&&b.original.target.id!==board.target.id} onClick={()=>{
+                  <span>납품 방식 · {formats||'요약과 출처 링크만 전송'}</span>
+                  {plateId&&!formats&&<span className="pb-warn">지면을 보내려면 파일 수신처를 등록하세요.</span>}
+                  <button disabled={waiting||!!plateId&&!formats||!!b.original&&b.original.target.id!==board.target.id} onClick={()=>{
                     const confirmRetry=retry||b.status==='failed';
                     if(confirmRetry&&!window.confirm('수신처에 미접수 사실을 확인하고 승인본을 다시 검수하셨나요? 같은 발송 번호로 다시 시도합니다.'))return;
-                    const message=board.target!.label+'에 '+(correction?'수정 '+correction+'차 승인본을':'승인한 요약과 출처, 링크를')+
+                    const message=board.target!.label+'에 '+(correction?'수정 '+correction+'차 ':'')+
+                      (formats?'승인본의 요약, 링크 및 '+formats+(plateId?' (지면 포함)':'')+' 파일을':'승인한 요약과 출처, 링크를')+
                       (Date.now()>=sendTime?' 다음 점검 시':(' '+kst(sendTime)+' KST부터'))+' 전송할까요?';
-                    if(window.confirm(message))void run({op:'queue',targetId:board.target!.id,confirm:true,early,correction,retryReview:confirmRetry});
+                    if(window.confirm(message))void run({op:'queue',targetId:board.target!.id,formats:board.target!.formats,plateId,confirm:true,early,correction,retryReview:confirmRetry});
                   }}>{board.target.label}에 {correction?'수정본 재전송':now>=sendTime?'지금 전송':'전송 예약'}</button>
                   {b.original&&b.original.target.id!==board.target.id&&<span>원본의 수신처가 변경되어 재전송할 수 없습니다.</span>}
                 </>}
@@ -367,10 +419,10 @@ export function PressBriefings({watch,demo,local,send,pending}:Props) {
       {message&&<p role="status">{message}</p>}
       {error&&<p role="alert" className="fm-warn">{error}</p>}
     </section>
-    {b&&ready&&editing&&(daily&&board?.daily?
+    {b&&ready&&editing&&!waiting&&(daily&&board?.daily?
       <ForeignReport domestic daily label={watch.criteria.name+' · 일일 브리핑'} demo={demo} partial={board.daily.partial}
         entries={board.daily.entries} scheduled={board.daily.issue} overview={board.daily.overview} approvedTime={board.daily.approvedTime}/>:
-      <ForeignReport domestic daily={b.issue.daily} label={watch.criteria.name+(correction?' · 수정 '+correction+'차':'')} demo={demo} partial={b.partial}
+      <ForeignReport domestic clips={clips} daily={b.issue.daily} label={watch.criteria.name+(correction?' · 수정 '+correction+'차':'')} demo={demo} partial={b.partial}
         entries={briefEntries(b)} overview={b.overview} scheduled={b.issue} approvedTime={b.approvedAt}/>)}
   </>;
 }

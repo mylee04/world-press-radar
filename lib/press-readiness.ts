@@ -123,7 +123,7 @@ export function pressReadiness({watch,board,local,demo}:ReadinessInput, currentT
   if (!board) add('note','저장된 발행 일정과 보고서를 확인 중입니다.');
   if (b && summaries) {
     if (b.partial) add('review','선택한 회차에 일부 자료만 포함됐습니다. 원래 수집 범위를 확인하세요.');
-    if (!summaries.total) add('review','보고서에 포함한 기사가 없습니다. 후보와 집계 시각을 확인하세요.');
+    if (!summaries.total && !b.plates) add('review','보고서에 포함한 기사가 없습니다. 후보와 집계 시각을 확인하세요.');
     else if (summaries.written<summaries.total)
       add('review','한국어 요약 '+(summaries.total-summaries.written)+'건을 작성하거나 검수해 반영하세요.');
     if (b.status==='draft' || !b.approvedAt || !b.basis.trim() || !b.reviewer.trim())

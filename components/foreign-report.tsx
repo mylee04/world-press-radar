@@ -1,3 +1,4 @@
+import { EbookActions } from './press-ebook';
 import { kst, reportRows } from '@/lib/foreign-monitor';
 import { domesticHwpx, domesticReport, type ReportOptions } from '@/lib/domestic-report';
 import { hwpxType } from '@/lib/domestic-report-hwpx';
@@ -7,7 +8,7 @@ function DomesticReport(props: ReportOptions) {
   if (!report) return <div className="fm-warn">해당 기간에 승인된 국내 보도가 없습니다.</div>;
   function save() {
     if (!report) return;
-    const href = URL.createObjectURL(new Blob([domesticHwpx(report)], { type:hwpxType }));
+    const href = URL.createObjectURL(new Blob([domesticHwpx(report,props.clips)], { type:hwpxType }));
     const anchor = document.createElement('a');
     anchor.href = href;
     anchor.download = report.filename;
@@ -39,6 +40,7 @@ function DomesticReport(props: ReportOptions) {
     <div className="fm-line kr-report-scope">
       <b>{report.issue}　/　{report.scope}</b>
       <div className="fm-tools">
+        <EbookActions report={report} clips={props.clips}/>
         <button onClick={save}>한글 문서 저장 (.hwpx)</button>
         <button className="fm-primary" onClick={() => window.print()}>인쇄 / PDF 저장</button>
       </div>
@@ -57,6 +59,11 @@ function DomesticReport(props: ReportOptions) {
       <p>{item.summary}</p>
       {item.link && <a href={item.link} target="_blank" rel="noopener noreferrer">{item.link}</a>}
       <p className="fm-dim">{item.signoff}</p>
+    </article>)}
+    {props.clips?.map((clip,i)=><article key={'plate'+i} style={{breakBefore:'page'}}>
+      <div className="fm-line"><h3>{clip.title}</h3><span>{clip.source} · {clip.date} · {clip.page}</span></div>
+      {clip.summary&&<p>{clip.summary}</p>}
+      <img alt={clip.title} src={clip.image} style={{maxWidth:'100%',maxHeight:'185mm',objectFit:'contain'}}/>
     </article>)}
   </section>;
 }

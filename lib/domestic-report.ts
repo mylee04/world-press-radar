@@ -1,3 +1,4 @@
+import type { ClipPage } from './press-ebook';
 import { editionWindow } from './domestic-desk';
 import type { Issue } from './press-schedule';
 import { isKorea, kst, reportRows, type Entry } from './foreign-monitor';
@@ -5,6 +6,7 @@ import { writeHwpx, type Paragraph } from './domestic-report-hwpx';
 
 export type ReportOptions = {
   entries: Entry[];
+  clips?: ClipPage[];
   demo: boolean;
   partial: boolean;
   label: string;
@@ -33,7 +35,8 @@ export function domesticReport(options: ReportOptions, now = Date.now()) {
     return Number.isFinite(at) && (!window || (at >= window.start && at < window.end));
   });
   const rows = reportRows(domestic, demo, partial);
-  if (!rows.length) return null;
+  const plates=options.clips?.length??0;
+  if (!rows.length && !(plates && scheduled && approvedTime)) return null;
   const groups = new Set(rows.map(row => row.group));
   const publishers = new Set(rows.map(row => row.source));
   const urgent = rows.filter(row => row.urgent === '긴급').length;
@@ -52,7 +55,7 @@ export function domesticReport(options: ReportOptions, now = Date.now()) {
   return {
     title: label.trim() || '국내 언론 보도 동향',
     overview: options.overview?.trim().replace(/\r\n?/g, '\n') || '',
-    issue, scope, period: period + ' KST', totals, created: (approvedTime !== undefined ? '승인 ' : '작성 ') + kst(stampedAt) + ' KST',
+    issue, scope, period: period + ' KST', totals: (plates ? '웹 '+totals+'   ·   지면 '+plates+'건' : totals), created: (approvedTime !== undefined ? '승인 ' : '작성 ') + kst(stampedAt) + ' KST',
     filename: (demo ? '예시-' : '') + '국내-보도-' + (window ? issueDate + '-' + edition : '전체-' + kst(stampedAt).slice(0,10)) + '.hwpx',
     items: rows.map((row, index) => ({
       heading: String(index+1).padStart(2, '0') + '   ' + (row.urgent === '긴급' ? '[긴급] ' : '') + row.source,
@@ -63,7 +66,7 @@ export function domesticReport(options: ReportOptions, now = Date.now()) {
   };
 }
 
-export function domesticHwpx(report: NonNullable<ReturnType<typeof domesticReport>>) {
+export function domesticHwpx(report: NonNullable<ReturnType<typeof domesticReport>>, clips:ClipPage[]=[]) {
   const lines: Paragraph[] = [
     {style:'notice', text:report.issue + '    /    ' + report.scope},
     {style:'title', text:report.title},
@@ -81,5 +84,5 @@ export function domesticHwpx(report: NonNullable<ReturnType<typeof domesticRepor
     if (item.link) lines.push({style:'note', text:'원문   ' + item.link});
     lines.push({style:'note', text:item.signoff});
   }
-  return writeHwpx(report.title, lines);
+  return writeHwpx(report.title, lines, clips);
 }

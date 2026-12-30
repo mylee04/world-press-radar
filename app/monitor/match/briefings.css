@@ -33,3 +33,8 @@
 .pb .ps-overview {border-top:2px solid var(--teal); padding-top:12px; display:grid; gap:8px}
 .pb .ps-overview textarea {line-height:1.75}
 .pb .ps-overview .fm-line {justify-content:space-between}
+.pb-plates {border:1px solid var(--line);background:white;padding:12px;border-radius:10px}
+.pb-plates .fm-line {justify-content:space-between}
+.pb-plates .fm-tools {align-items:flex-end;margin-top:6px}
+.pb-plates .fm-tools label {min-width:0;max-width:100%}
+.pb-file {display:block;overflow-wrap:anywhere;font-size:12px;margin:6px 0;color:var(--navy)}

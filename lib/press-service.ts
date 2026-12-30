@@ -1,4 +1,4 @@
-import { pressRequestBytes, pressRowLimit } from './press-limits';
+import { pressRequestBytes, plateRequestBytes, pressRowLimit } from './press-limits';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -9,7 +9,9 @@ import { collectForeignRss } from './foreign-rss';
 import { isKorea, readEntry, type Article } from './foreign-monitor';
 import { readNewsArticlesForApi } from './news-api-store';
 import { briefCommand, captureDue, dueIssue, finishDelivery, prepareDelivery, pruneBriefs, type BriefWatch, type Brief, type Board } from './press-briefing';
-import { deliverBriefWithReceipt, deliveryTarget } from './press-delivery';
+import { deliveryTarget } from './press-delivery';
+import { dispatchBrief, publication } from './press-publication';
+import { preparePlates, readPlates, removePlates, collectOrphans } from './press-plates';
 import { canSummarize, parseSummaryRequest, startSummary, summarizing, type SummaryRequest } from './press-summary';
 import { pruneTrend, trendView, updateTrend, type TrendWatch } from './press-trends';
 import { acceptable, articleKey, collectStudy, createStudy, decideStudy, pruneStudies, queries, studiesFor,
@@ -38,6 +40,7 @@ export function rssAllowed(p:Policy) {
   return p.roles.has('admin') && ![p.allowedCountries,p.allowedSources,p.allowedLanguages,p.allowedSections].some(a=>a?.length);
 }
 function path(p:Policy){return resolve(folder(),fingerprint(p)+'.json');}
+const plateDir=(p:Policy)=>resolve(folder(),fingerprint(p)+'.plates');
 function evidencePath(p:Policy,w:Watch){
   return resolve(folder(),fingerprint(p)+'.'+createHash('sha256').update(w.id).digest('hex')+'.observations');
 }
@@ -56,16 +59,22 @@ function load(p:Policy):StoredWatch[] {
   let watches:StoredWatch[];
   try { watches=JSON.parse(readFileSync(path(p),'utf8')); }
   catch(err){if ((err as NodeJS.ErrnoException).code==='ENOENT') return []; throw err;}
+  const expired=[];
   let pruned=pruneStudies(watches,Date.now());
   for(const w of watches){
-    if(pruneBriefs(w,Date.now())) pruned=true;
+    const prior=w.desk?.reports??[];
+    if(pruneBriefs(w,Date.now())){
+      pruned=true;
+      for(const b of prior)if(b.plates&&!w.desk?.reports.includes(b))expired.push(b.plates);
+    }
     if(pruneTrend(w,Date.now())) pruned=true;
     const before=w.rows.length;
     w.rows=w.rows.filter(row=>Date.parse(row.at)>=Date.now()-retention);
     if(pruneRisks(w,Date.now()))pruned=true;
     if(w.rows.length!==before){w.trimmed=true; pruned=true;}
   }
-  if(pruned) save(p,watches);
+  if(pruned)save(p,watches);
+  for(const ref of expired)removePlates(plateDir(p),ref);
   return watches;
 }
 export function visibleWatches(all:StoredWatch[],scope:string|null) {
@@ -218,11 +227,16 @@ function dispatch(p:Policy,w:BriefWatch,all:StoredWatch[],now:number) {
     const job=prepareDelivery(w,b,now);
     if(!job) continue;
     save(p,all);
-    void deliverBriefWithReceipt(w.id,p.tokenHash,job.target,job.id,job.payload).then(result=>{
+    const stillCurrent=()=>{
+      const live=load(p).find(x=>x.id===w.id)?.desk?.reports.find(x=>x.key===b.key);
+      return live?.status==='sending' && live.version===b.version && live.approvedAt===b.approvedAt &&
+        Date.now()-now<90_000;
+    };
+    void dispatchBrief(w,b,plateDir(p),p.tokenHash,job,stillCurrent).then(result=>{
       const fresh=load(p);
       const current=fresh.find(x=>x.id===w.id)?.desk?.reports.find(x=>x.key===b.key);
       if(!current || current.version!==b.version || current.approvedAt!==b.approvedAt) return;
-      finishDelivery(current,result.ok,result.at,result.status);
+      finishDelivery(current,result.ok,result.at,result.status,result.files);
       save(p,fresh);
     }).catch(()=>console.error('[press-monitor] cannot persist delivery result'));
   }
@@ -237,6 +251,7 @@ export function startMonitoring(policies:Policy[]) {
       try {
         const all=load(p);
         const now=Date.now();
+        if(cleanup)collectOrphans(plateDir(p),all);
         for(const w of all) {
           if(cleanup){
             try{expireEvidence(evidencePath(p,w),now);}
@@ -318,20 +333,23 @@ function riskRequest(p:Policy,q:Record<string,unknown>){
   for(const profile of board.profiles)profile.running=watchers.has(profile.id);
   return {status:200,body:board};
 }
-async function readCommand(req:IncomingMessage){
+async function readCommand(req:IncomingMessage,allowPlates=false){
   if(!/^application\/json(?:;|$)/i.test(req.headers['content-type']||'')) throw new BadRequest('JSON 요청이 필요합니다.');
   const parts:Buffer[]=[];
   let size=0;
   for await(const part of req) {
     size+=part.length;
-    if(size>pressRequestBytes) throw new BadRequest('요청이 너무 큽니다.');
+    if(size>(allowPlates?plateRequestBytes:pressRequestBytes)) throw new BadRequest('요청이 너무 큽니다.');
     parts.push(part);
   }
+  let body;
   try {
-    const body=JSON.parse(Buffer.concat(parts).toString('utf8'));
+    body=JSON.parse(Buffer.concat(parts).toString('utf8'));
     if(!body||typeof body!=='object') throw Error();
-    return body;
-  } catch {throw new BadRequest('요청 형식을 확인하세요.');}
+  }catch{throw new BadRequest('요청 형식을 확인하세요.');}
+  if(size>pressRequestBytes && !(body.action==='brief'&&body.op==='attach'))
+    throw new BadRequest('요청이 너무 큽니다.');
+  return body;
 }
 export async function pressRequest(req:IncomingMessage,p:Policy,url:URL) {
   try {
@@ -356,7 +374,7 @@ export async function pressRequest(req:IncomingMessage,p:Policy,url:URL) {
       return {status:200,body:{observation:scan?{at:scan.at,feeds:scan.feeds}:null,failed}};
     }
     if(req.method==='GET') return {status:200,body:view(p,url.searchParams.get('id')||'',scope)};
-    const q=await readCommand(req);
+    const q=await readCommand(req,scope==='kr');
     if(scope==='risk'||q.action==='risk'){
       if(q.action!=='risk'||scope!=='risk')throw new BadRequest('위험 검수 범위를 확인하세요.');
       return riskRequest(p,q);
@@ -382,22 +400,52 @@ export async function pressRequest(req:IncomingMessage,p:Policy,url:URL) {
       } catch {return {status:503,body:{message:'제목 분석 실패. 의미 모델 연결을 확인하세요.'}};}
     }
     const all=load(p);
+    if(q.action==='library' && scope==='kr'){
+      const issues=visibleWatches(all,scope).filter(w=>w.input!=='kr'||rssAllowed(p)).flatMap(w=>
+        (w.desk?.reports??[]).filter(b=>b.publishedAt&&b.approvedAt&&b.status!=='draft').map(b=>({w,b})));
+      if(q.op==='list')return {status:200,body:{books:issues.map(({w,b})=>({
+        id:w.id,name:w.criteria.name,key:b.key,due:b.issue.due,publishedAt:b.publishedAt!,
+        approvedAt:b.approvedAt,revision:b.corrections?.length??0,partial:b.partial,
+        articles:b.edits.filter(e=>e.include).length,clips:b.plates?.count??0,
+      })).sort((a,b)=>b.publishedAt-a.publishedAt)}};
+      const item=issues.find(({w,b})=>w.id===q.id&&b.key===q.key&&b.publishedAt===q.publishedAt&&b.approvedAt===q.approvedAt);
+      if(q.op!=='read'||!item)throw new BadRequest('서가에 등록된 판을 다시 선택하세요.');
+      return {status:200,body:publication(item.w,item.b,plateDir(p))};
+    }
     let current=visibleWatches(all,scope).find(w=>w.id===q.id);
     if(q.action==='brief') {
       if(!current || scope!=='kr' || !isDomesticInput(current.input) || (current.input==='kr' && !rssAllowed(p)))
         throw new BadRequest('국내 프로필을 다시 선택하세요.');
       let body:Board;
+      const prior=current.desk?.reports.find(b=>b.key===q.key);
+      if(q.op==='plates'){
+        if(!prior?.plates || prior.plates.id!==q.plateId || prior.created!==q.created)
+          throw new BadRequest('회차와 편집본을 다시 확인하세요.');
+        return {status:200,body:{clips:readPlates(plateDir(p),prior.plates)}};
+      }
+      let bundle:ReturnType<typeof preparePlates>|undefined;
       const manual=q.op==='summarize';
       const op=manual?'open':q.op;
       try {
-        body=briefCommand(current,{...q,op},Date.now(),deliveryTarget(current.id,p.tokenHash));
+        if(op==='attach')bundle=preparePlates(q.project);
+        body=briefCommand(current,{...q,op},Date.now(),deliveryTarget(current.id,p.tokenHash),bundle?.ref);
+        if(body.selected && (op==='approve'||op==='publish'||op==='queue'))
+          publication(current,body.selected,plateDir(p));
         if(manual){
           if(!body.selected || q.key!==body.selected.key) throw Error('초안을 먼저 선택하세요.');
           const request=parseSummaryRequest(body.selected,q);
           if(!suggest(p,current.id,body.selected,request)) throw Error('요약 중이거나 처리할 기사가 없습니다. 모델 상태를 확인하세요.');
         }
       }catch(e){throw new BadRequest((e as Error).message);}
-      if(op!=='open') save(p,all);
+      if(op!=='open'){
+        bundle?.store(plateDir(p));
+        try{save(p,all);}
+        catch(err){
+          if(bundle)removePlates(plateDir(p),bundle.ref);
+          throw err;
+        }
+        if(prior?.plates && (op==='attach'||op==='detach'))removePlates(plateDir(p),prior.plates);
+      }
       if(body.selected && (op==='create'||op==='rebuild')) suggest(p,current.id,body.selected,{includedOnly:true});
       body.generating=!!body.selected && summarizing(current.id,body.selected);
       body.summaryAvailable=canSummarize();
@@ -466,6 +514,7 @@ export async function pressRequest(req:IncomingMessage,p:Policy,url:URL) {
       }else throw new BadRequest('지원하지 않는 요청입니다.');
     }
     if(q.action!=='run') save(p,all);
+    if(q.action==='remove')for(const b of current.desk?.reports??[])if(b.plates)removePlates(plateDir(p),b.plates);
     if(scan) begin(p,current);
     return {status:200,body:view(p,current.id,scope)};
   } catch(e){

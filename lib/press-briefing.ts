@@ -5,12 +5,16 @@ import { defaultSchedule, issueFor, latestPrepared, parseSchedule, type Issue, t
 
 export type Edit = {include:boolean; urgent:boolean; summary:string};
 export type Suggestion = {summary:string; model:string; source:'title'|'text'};
-export type Target = {id:string; label:string};
+export type FileFormat = 'pdf'|'hwpx'|'ebook';
+export type Attachment = {format:FileFormat; name:string; bytes:number; sha256:string};
+export type Target = {id:string; label:string; formats?:FileFormat[]};
+export type Plates = {id:string; sha256:string; count:number; bytes:number};
 export type Correction = {
   requestedAt:number; by:string; reason:string; receivedAt?:number;
 };
 type Attempt = {
   revision:number; approvedAt:number; reviewer:string; target:string;
+  files?:Attachment[];
   startedAt:number; resultAt?:number; receivedAt?:number; httpStatus?:number;
 };
 export type Brief = {
@@ -18,6 +22,7 @@ export type Brief = {
   rows:Screened[]; edits:Edit[]; reviewer:string; basis:string;
   status:'draft'|'approved'|'queued'|'sending'|'sent'|'failed';
   suggestions?:Record<number,Suggestion>; overview?:string;
+  plates?:Plates; publishedAt?:number;
   approvedAt?:number; target?:Target; dispatchAt?:number;
   original?:{receivedAt:number; approvedAt:number; reviewer:string; target:Target};
   deliveries?:Attempt[]; corrections?:Correction[];
@@ -29,7 +34,7 @@ export type Board = Pick<Desk,'schedule'|'revision'> & {
   since?:number;
   generating?:boolean; summaryAvailable?:boolean;
   daily?:{entries:Entry[];overview:string;issue:Issue;partial:boolean;approvedTime:number};
-  cards:(Pick<Brief,'key'|'status'> & {originalReceivedAt?:number})[]; selected?:Brief; target?:Target;
+  cards:(Pick<Brief,'key'|'status'|'publishedAt'> & {originalReceivedAt?:number})[]; selected?:Brief; target?:Target;
 };
 export const issueKey = (i:Issue) => i.day+' '+i.edition;
 const week=7*86400000;
@@ -85,7 +90,7 @@ function capture(w:BriefWatch,issue:Issue,now:number,prior?:Brief) {
   const b:Brief={key,issue,version:prior?.version??0,created:now,
     partial:!!(w.error || w.trimmed || !w.scan || w.scan.partial || Date.parse(w.scan.at)<issue.end ||
       candidates.length>pressRowLimit || issue.start<now-week),
-    original:prior?.original,deliveries:prior?.deliveries,corrections:prior?.corrections,
+    plates:prior?.plates,original:prior?.original,deliveries:prior?.deliveries,corrections:prior?.corrections,
     rows,edits,status:'draft',reviewer:'',basis:'',history:prior?.history??[]};
   record(b,now,prior?'후보 다시 수집':'초안 생성');
   d.reports=[b,...d.reports.filter(r=>r.key!==key)].sort((a,b)=>b.issue.due-a.issue.due);
@@ -115,7 +120,8 @@ export function briefEntries(b:Brief):Entry[] {
     if(missing.length) throw Error((index+1)+'번 기사의 '+missing.join(', ')+' 항목을 확인하세요.');
     result.push(entry);
   }
-  if(!result.length) throw Error('보고서에 넣을 기사를 한 건 이상 선택하세요.');
+  if(b.plates && (!b.reviewer.trim() || !b.basis.trim())) throw Error('지면 검수자와 제공 근거를 확인하세요.');
+  if(!result.length && !b.plates) throw Error('보고서에 넣을 기사를 한 건 이상 선택하세요.');
   return result;
 }
 function field(v:unknown,limit:number){
@@ -123,7 +129,7 @@ function field(v:unknown,limit:number){
     throw Error('입력 내용과 글자 수를 확인하세요.');
   return v.trim();
 }
-export function briefCommand(w:BriefWatch,q:Record<string,unknown>,now:number,target?:Target):Board {
+export function briefCommand(w:BriefWatch,q:Record<string,unknown>,now:number,target?:Target,plates?:Plates):Board {
   const d=deskFor(w);
   const prior=d.reports.find(b=>b.key===q.key);
   let selected=prior;
@@ -149,7 +155,21 @@ export function briefCommand(w:BriefWatch,q:Record<string,unknown>,now:number,ta
     if(q.op==='rebuild' && b.status==='draft'){
       selected=capture(w,b.issue,now,b);
     }else{
-      if((q.op==='save'||q.op==='approve') && b.status==='draft'){
+      if(q.op==='attach' && b.status==='draft'){
+        if(!plates || q.storageRights!==true) throw Error('지면 편집본과 서버 보관 권한을 확인하세요.');
+        b.plates=plates;
+        record(b,now,'지면 스크랩 '+plates.count+'건 연결');
+      }else if(q.op==='detach' && b.status==='draft' && b.plates){
+        delete b.plates;
+        record(b,now,'지면 스크랩 삭제');
+      }else if((q.op==='publish'||q.op==='withdraw') && b.approvedAt && b.status!=='draft' && b.status!=='sending'){
+        if(q.confirm!==true || (q.op==='publish')===!!b.publishedAt) throw Error('서가 등록 상태를 다시 확인하세요.');
+        if(q.op==='publish'){
+          briefEntries(b);
+          b.publishedAt=now;
+        }else delete b.publishedAt;
+        record(b,now,q.op==='publish'?'내부 서가 등록':'내부 서가 등록 해제',b.reviewer);
+      }else if((q.op==='save'||q.op==='approve') && b.status==='draft'){
         if(!Array.isArray(q.edits)||q.edits.length!==b.rows.length) throw Error('기사 목록을 다시 확인하세요.');
         b.edits=q.edits.map(e=>{
           if(typeof e?.include!=='boolean'||typeof e.urgent!=='boolean') throw Error('기사 선택을 확인하세요.');
@@ -160,6 +180,8 @@ export function briefCommand(w:BriefWatch,q:Record<string,unknown>,now:number,ta
         b.basis=field(q.basis,200);
         if(q.op==='approve'){
           if(q.rights!==true) throw Error('원문과 제공 권한을 확인하세요.');
+          if(b.plates && (q.plateId!==b.plates.id || q.plateRights!==true))
+            throw Error('첨부된 지면을 검수하고 제공 권한을 확인하세요.');
           b.approvedAt=now; b.status='approved';
           briefEntries(b);
         }
@@ -174,14 +196,18 @@ export function briefCommand(w:BriefWatch,q:Record<string,unknown>,now:number,ta
         b.original??={receivedAt,approvedAt:b.approvedAt,reviewer:b.reviewer,target:b.target};
         b.corrections=[...(b.corrections??[]),{requestedAt:now,by,reason}];
         b.status='draft'; b.reviewer='';
-        delete b.approvedAt; delete b.target; delete b.dispatchAt;
+        delete b.publishedAt; delete b.approvedAt; delete b.target; delete b.dispatchAt;
         record(b,now,'수정 요청 접수 · '+b.corrections.length+'차',by);
       }else if(q.op==='revise' && ['approved','queued','failed'].includes(b.status)){
-        b.status='draft'; delete b.approvedAt; delete b.target; delete b.dispatchAt;
+        b.status='draft'; delete b.publishedAt; delete b.approvedAt; delete b.target; delete b.dispatchAt;
         record(b,now,'승인 해제 및 수정');
       }else if(q.op==='queue' && (b.status==='approved'||b.status==='failed')){
         if(!b.approvedAt || !target || target.id!==q.targetId || q.confirm!==true || (b.target && b.target.id!==target.id))
           throw Error('등록된 수신처와 발송 동의를 다시 확인하세요.');
+        if(target.formats && JSON.stringify(q.formats)!==JSON.stringify(target.formats))
+          throw Error('납품 파일 형식을 다시 확인하세요.');
+        if(b.plates && (q.plateId!==b.plates.id || !target.formats?.length))
+          throw Error('지면 포함 파일 전송에는 파일 수신처가 필요합니다.');
         const revision=b.corrections?.length??0;
         if(revision){
           if(!b.original || b.original.target.id!==target.id || q.correction!==revision ||
@@ -207,14 +233,14 @@ export function briefCommand(w:BriefWatch,q:Record<string,unknown>,now:number,ta
   const am=sameDay.find(r=>r.issue.edition==='조간');
   const pm=sameDay.find(r=>r.issue.edition==='석간');
   // A schedule change can create a gap or overlap. Keep those editions separate.
-  const daily=am && pm && !am.issue.daily && am.issue.end===pm.issue.start ? {
+  const daily=am && pm && !am.plates && !pm.plates && !am.issue.daily && am.issue.end===pm.issue.start ? {
     entries:[...briefEntries(am),...briefEntries(pm)],
     overview:[am,pm].filter(r=>r.overview).map(r=>r.issue.edition+'\n'+r.overview).join('\n\n'),
     issue:{...pm.issue,start:am.issue.start},partial:am.partial||pm.partial,
     approvedTime:Math.max(am.approvedAt!,pm.approvedAt!),
   }:undefined;
-  return {since:d.since,daily,schedule:d.schedule,revision:d.revision,cards:d.reports.map(({key,status,original})=>
-    ({key,status,...(original?{originalReceivedAt:original.receivedAt}:{})})),selected,target};
+  return {since:d.since,daily,schedule:d.schedule,revision:d.revision,cards:d.reports.map(({key,status,original,publishedAt})=>
+    ({key,status,...(publishedAt?{publishedAt}:{}),...(original?{originalReceivedAt:original.receivedAt}:{})})),selected,target};
 }
 
 // Only reviewed content leaves the desk. A retry of the same approval keeps its idempotency key.
@@ -234,13 +260,15 @@ export function prepareDelivery(w:BriefWatch,b:Brief,now:number) {
   record(b,now,'전송 시작');
   return job;
 }
-export function finishDelivery(b:Brief,ok:boolean,now:number,httpStatus?:number){
+export function finishDelivery(b:Brief,ok:boolean,now:number,httpStatus?:number,files?:Attachment[]){
   if(b.status!=='sending') return;
   const attempt=b.deliveries?.at(-1);
-  const accepted=ok && (httpStatus===undefined || (httpStatus>=200 && httpStatus<300)) &&
+  const filesOk=!b.target?.formats || (files?.length===b.target.formats.length && b.target.formats.every((f,i)=>files[i].format===f));
+  const accepted=ok && filesOk && (httpStatus===undefined || (httpStatus>=200 && httpStatus<300)) &&
     now>=(attempt?.startedAt??b.created);
   if(attempt && !attempt.resultAt){
     attempt.resultAt=now;
+    if(files)attempt.files=files;
     if(httpStatus!==undefined)attempt.httpStatus=httpStatus;
     if(accepted)attempt.receivedAt=now;
   }

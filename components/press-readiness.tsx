@@ -58,7 +58,7 @@ export function PressReadiness(props:ReadinessInput) {
         <dt>검토 신호</dt>
         <dd>전체 프로필 · 담당자 긴급 지정 {alerts.urgent.length}건 · 미검토 주의 표현 {alerts.keyword.length}건 · 미검토 부정 추정 {alerts.negative.length}건</dd>
         {b && summaries && <><dt>선택 회차</dt>
-          <dd>요약 작성 {summaries.written}/{summaries.total}건 · {b.reviewer.trim()?'검수자 기록':'검수자 미입력'} · {b.basis.trim()?'제공 근거 기입':'제공 근거 미입력'} · {b.status!=='draft'&&b.approvedAt?'승인 기록 있음':'승인 전'}</dd>
+          <dd>웹 요약 {summaries.written}/{summaries.total}건 · 지면 {b.plates?.count??0}건 · {b.publishedAt?'서가 등록 · ':''} {b.reviewer.trim()?'검수자 기록':'검수자 미입력'} · {b.basis.trim()?'제공 근거 기입':'제공 근거 미입력'} · {b.status!=='draft'&&b.approvedAt?'승인 기록 있음':'승인 전'}</dd>
           <dt>AI 요약 초안</dt>
           <dd>{board?.generating&&'생성 중 · '}포함 기사 중 제목 기반 {summaries.title}건 · 입력 본문 기반 {summaries.text}건 · 제안 없음 {summaries.total-summaries.title-summaries.text}건
             {!!summaries.unfilled&&' · 요약란 미작성 '+summaries.unfilled+'건'}

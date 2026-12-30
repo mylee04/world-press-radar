@@ -112,6 +112,7 @@ function Results({watch,local,busy,decide,openDesk,demo=false,pendingBrief,trend
     {watch.running && <p role="status" className="fm-warn">새 기사를 읽고 관심 주제와 비교하고 있습니다. 완료되면 결과가 갱신됩니다.</p>}
     {watch.error && <p role="alert" className="fm-warn">{watch.lastAttempt && date(watch.lastAttempt)+' KST · '}{watch.error}</p>}
     {domestic && <PressBriefings pending={pendingBrief} watch={watch} demo={demo} local={local}
+      loadClips={q=>request(true,watch.id,{...q,op:'plates',action:'brief',id:watch.id})}
       send={q=>request<Board>(true,watch.id,{...q,action:'brief',id:watch.id})}/>}
     {scan && <>
       <div className="pm-summary">
