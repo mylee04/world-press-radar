@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { proxyPortalServerApiRequest } from '@/lib/customer-portal';
+import { NEWS_KEYWORD_ERROR, parseNewsKeywords } from '@/lib/news-keywords';
 import { readNewsArticlesForApi } from '@/lib/news-api-store';
 import { OPS_SESSION_COOKIE, isValidOpsSessionToken } from '@/lib/ops-auth';
 
@@ -33,6 +34,13 @@ export async function GET(request: NextRequest) {
   }
 
   const searchParams = request.nextUrl.searchParams;
+  const keywords = parseNewsKeywords(searchParams);
+  if (!keywords) {
+    return NextResponse.json(
+      { error: 'invalid_keyword', message: NEWS_KEYWORD_ERROR },
+      { status: 400, headers: { 'Cache-Control': 'no-store' } }
+    );
+  }
   const limit = Math.max(1, Math.min(200, parseInteger(searchParams.get('limit'), 100)));
   const offset = Math.max(0, parseInteger(searchParams.get('offset'), 0));
   const hours = Math.max(1, Math.min(24 * 30, parseInteger(searchParams.get('hours'), 48)));
@@ -54,6 +62,7 @@ export async function GET(request: NextRequest) {
     sections,
     languages,
     q,
+    keywords,
     limit,
     offset,
     hours,
@@ -84,6 +93,7 @@ export async function GET(request: NextRequest) {
           minUpdatedAt,
           maxUpdatedAt,
           q,
+          keywords,
           sources,
           countries,
           sections,

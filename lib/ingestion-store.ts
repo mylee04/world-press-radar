@@ -1,3 +1,4 @@
+import type { NewsApiItem } from '@/lib/news-api';
 import { Pool } from 'pg';
 import { resolveDatabaseUrl } from '@/lib/database-url';
 import type {
@@ -933,24 +934,7 @@ function mapRowToNewsItem(row: {
   } satisfies NewsItem;
 }
 
-export interface NewsApiItem {
-  id: string;
-  source: string;
-  sourceDisplay: string;
-  title: string;
-  snippet: string | null;
-  url: string;
-  country: string | null;
-  language: string | null;
-  primarySection: string | null;
-  sections: string[];
-  primaryTopic: string | null;
-  topics: string[];
-  sourceCategories: string[];
-  publicationDatetime: string;
-  createdAt: string;
-  updatedAt: string;
-}
+export type { NewsApiItem };
 
 export interface NewsApiReadResult {
   storage: 'postgres' | 'disabled';
@@ -1044,6 +1028,7 @@ export async function readNewsArticlesForApi(options: {
   sections?: string[];
   languages?: string[];
   q?: string | null;
+  keywords?: string[];
   limit?: number;
   offset?: number;
   hours?: number;

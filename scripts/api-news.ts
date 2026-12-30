@@ -2,8 +2,13 @@ import {
   readNewsArticlesForApi,
   readNewsApiFilters,
   readNewsDashboardSummary,
-  type NewsApiItem
 } from '@/lib/news-api-store';
+import {
+  MAX_NEWS_KEYWORDS,
+  MAX_NEWS_KEYWORD_LENGTH,
+  NEWS_KEYWORD_ERROR,
+  parseNewsKeywords,
+} from '@/lib/news-keywords';
 import { PUBLIC_MAP_RESPONSE_CACHE_CONTROL } from '@/lib/dashboard-cache-control';
 import { readCountryBenchmark } from '@/lib/benchmark-store';
 import {
@@ -551,7 +556,7 @@ const openApiSpec = {
             in: 'query',
             schema: { type: 'string' },
             required: false,
-            description: 'Optional country filter. Repeatable by comma-separated values.'
+            description: 'Optional article country filter. Repeatable by comma-separated values.'
           },
           {
             name: 'section',
@@ -565,7 +570,20 @@ const openApiSpec = {
             in: 'query',
             schema: { type: 'string', maxLength: 120 },
             required: false,
-            description: 'Optional keyword filter against title, snippet, source, and country.'
+            description: 'Filter against title, source, article country or feed categories.'
+          },
+          {
+            name: 'keyword',
+            in: 'query',
+            style: 'form',
+            explode: true,
+            schema: {
+              type: 'array',
+              maxItems: MAX_NEWS_KEYWORDS,
+              items: { type: 'string', minLength: 1, maxLength: MAX_NEWS_KEYWORD_LENGTH }
+            },
+            required: false,
+            description: 'Repeat for literal, case-insensitive alternatives in the title or snippet. Other filters still apply.'
           },
           {
             name: 'language',
@@ -628,6 +646,8 @@ const openApiSpec = {
                     storage: { type: 'string', enum: ['postgres', 'disabled'] },
                     generatedAt: { type: ['string', 'null'], format: 'date-time', nullable: true },
                     total: { type: 'integer' },
+                    totalIsEstimate: { type: 'boolean' },
+                    hasMore: { type: 'boolean' },
                     params: {
                       type: 'object',
                       properties: {
@@ -643,6 +663,7 @@ const openApiSpec = {
                         minUpdatedAt: { type: ['string', 'null'], format: 'date-time' },
                         maxUpdatedAt: { type: ['string', 'null'], format: 'date-time' },
                         q: { type: ['string', 'null'] },
+                        keywords: { type: 'array', items: { type: 'string' } },
                         sources: { type: 'array', items: { type: 'string' } },
                         countries: { type: 'array', items: { type: 'string' } },
                         sections: { type: 'array', items: { type: 'string' } },
@@ -651,7 +672,14 @@ const openApiSpec = {
                     },
                     items: {
                       type: 'array',
-                      items: { type: 'object', additionalProperties: true }
+                      items: {
+                        type: 'object',
+                        properties: {
+                          country: { type: ['string', 'null'], description: 'Article country' },
+                          sourceCountry: { type: ['string', 'null'], description: 'Publisher country, if known' }
+                        },
+                        additionalProperties: true
+                      }
                     }
                   }
                 }
@@ -2045,8 +2073,18 @@ const server = createServer(async (req: IncomingMessage, res: ServerResponse) =>
       const countries = countryScope.values;
       const sections = sectionScope.values;
       const languages = languageScope.values;
-      const maxLimit = Math.max(1, Math.min(5000, policy.maxLimit));
-      const limit = parseIntParam(url.searchParams.get('limit'), 100, 1, maxLimit);
+      const keywords = parseNewsKeywords(url.searchParams);
+      if (!keywords) {
+        sendJsonResponse(
+          req,
+          res,
+          jsonResponse({ error: 'invalid_keyword', message: NEWS_KEYWORD_ERROR }, 400),
+          rateLimitDecision
+        );
+        return;
+      }
+      const maxLimit = Math.max(1, Math.min(200, policy.maxLimit));
+      const limit = parseIntParam(url.searchParams.get('limit'), Math.min(100, maxLimit), 1, maxLimit);
       const offset = parseIntParam(url.searchParams.get('offset'), 0, 0, maxOffset);
       const legacyFrom = parseDateParam(url.searchParams.get('from'));
       const legacyTo = parseDateParam(url.searchParams.get('to'));
@@ -2121,6 +2159,7 @@ const server = createServer(async (req: IncomingMessage, res: ServerResponse) =>
         sections,
         languages,
         q,
+        keywords,
         limit,
         offset,
         publicationFrom: from,
@@ -2145,6 +2184,8 @@ const server = createServer(async (req: IncomingMessage, res: ServerResponse) =>
         storage: news.storage,
         generatedAt: news.generatedAt,
         total: news.totalCount,
+        totalIsEstimate: news.totalCountIsEstimate,
+        hasMore: news.hasMore,
         params: {
           limit,
           offset,
@@ -2156,6 +2197,7 @@ const server = createServer(async (req: IncomingMessage, res: ServerResponse) =>
           minUpdatedAt,
           maxUpdatedAt,
           q,
+          keywords,
           from,
           to,
           sources: sourceNames,

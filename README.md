@@ -8,6 +8,8 @@ It ingests RSS and sitemap feeds, normalizes articles into PostgreSQL, and serve
 
 - `Dashboard`
   - summary counts and recent publishing activity
+- [Monitor](docs/foreign-monitor.md)
+  - multilingual press search, publisher and article geography, editorial review and approved reports
 - `Map`
   - country and publisher footprints with geographic drill-down
 - `Benchmark`

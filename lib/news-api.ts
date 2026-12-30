@@ -13,6 +13,7 @@ export interface NewsApiItem {
   snippet: string | null;
   url: string;
   country: string | null;
+  sourceCountry: string | null;
   language: string | null;
   primarySection: string | null;
   sections: string[];
@@ -43,6 +44,7 @@ export interface NewsApiResponse {
     minUpdatedAt?: string | null;
     maxUpdatedAt?: string | null;
     q?: string | null;
+    keywords?: string[];
     sources: string[];
     countries: string[];
     sections: string[];
@@ -69,7 +71,7 @@ export interface NewsApiCountryCount {
   count: number;
 }
 
-export interface NewsApiDashboardItem extends NewsApiItem {
+export interface NewsApiDashboardItem extends Omit<NewsApiItem, 'sourceCountry'> {
   countryCode: string | null;
 }
 

@@ -1,28 +1,11 @@
+import type { NewsApiItem } from '@/lib/news-api';
 import type { Pool } from 'pg';
+import { toKeywordPattern } from '@/lib/news-keywords';
 import type { NewsSection } from '@/lib/types';
 import { decodeHtmlEntities, normalizeArticleTitle, normalizeHtmlText } from '@/lib/html-entities';
 import { buildDisplaySourceName } from '@/lib/source-display';
 import { buildArticleTaxonomy, normalizeSourceCategories } from '@/lib/article-taxonomy';
 import { truncatePersistedText } from '@/lib/news-write-helpers';
-
-type NewsApiItem = {
-  id: string;
-  source: string;
-  sourceDisplay: string;
-  title: string;
-  snippet: string | null;
-  url: string;
-  country: string | null;
-  language: string | null;
-  primarySection: string | null;
-  sections: string[];
-  primaryTopic: string | null;
-  topics: string[];
-  sourceCategories: string[];
-  publicationDatetime: string;
-  createdAt: string;
-  updatedAt: string;
-};
 
 type NewsApiReadResult = {
   storage: 'postgres' | 'disabled';
@@ -56,6 +39,7 @@ type NewsApiReadRow = {
   snippet_original: string | null;
   url: string;
   country: string | null;
+  source_country: string | null;
   language: string | null;
   section: string | null;
   primary_section: string | null;
@@ -132,6 +116,7 @@ function mapRowToNewsApiItem(row: NewsApiReadRow, deps: Pick<ReadStoreDeps, 'api
     snippet,
     url,
     country: row.country,
+    sourceCountry: row.source_country?.trim() || null,
     language: row.language,
     primarySection: resolvedPrimarySection,
     sections: resolvedSections,
@@ -177,6 +162,7 @@ export async function readNewsArticlesForApiWithDeps(
     sections?: string[];
     languages?: string[];
     q?: string | null;
+    keywords?: string[];
     limit?: number;
     offset?: number;
     hours?: number;
@@ -252,6 +238,14 @@ export async function readNewsArticlesForApiWithDeps(
     );
   }
 
+  if (options.keywords?.length) {
+    params.push(options.keywords.map(toKeywordPattern));
+    whereClauses.push(`and (
+      e.title_original ilike any($${params.length}::text[])
+      or e.snippet_original ilike any($${params.length}::text[])
+    )`);
+  }
+
   const publicationFrom = options.publicationFrom || options.from || null;
   const publicationTo = options.publicationTo || options.to || null;
   const minCreatedAt = options.minCreatedAt || null;
@@ -261,7 +255,9 @@ export async function readNewsArticlesForApiWithDeps(
 
   if (publicationFrom) {
     params.push(publicationFrom);
-    whereClauses.push(`and ${normalizedPublicationSql} >= $${params.length}`);
+    // Both timestamps are NOT NULL. These lower bounds let PostgreSQL use
+    // the existing indexes to narrow the rows before scanning article text.
+    whereClauses.push(`and e.publication_datetime >= $${params.length} and e.created_at >= $${params.length}`);
   }
   if (publicationTo) {
     params.push(publicationTo);
@@ -287,7 +283,8 @@ export async function readNewsArticlesForApiWithDeps(
   if (!publicationFrom && !publicationTo && !minCreatedAt && !maxCreatedAt && !minUpdatedAt && !maxUpdatedAt) {
     const hours = Math.max(1, Math.min(720, Math.floor(options.hours || 48)));
     params.push(hours);
-    whereClauses.push(`and ${normalizedPublicationSql} > now() - ($${params.length}::int * interval '1 hour')`);
+    const cutoff = `now() - ($${params.length}::int * interval '1 hour')`;
+    whereClauses.push(`and e.publication_datetime > ${cutoff} and e.created_at > ${cutoff}`);
   }
 
   const whereSql = `
@@ -308,6 +305,7 @@ export async function readNewsArticlesForApiWithDeps(
         e.snippet_original,
         e.url,
         e.country,
+        e.source_country,
         e.language,
         e.section,
         e.primary_section,
@@ -320,7 +318,7 @@ export async function readNewsArticlesForApiWithDeps(
         e.updated_at
       from news_articles e
       ${whereSql}
-      order by ${normalizedPublicationSql} desc, e.created_at desc
+      order by ${normalizedPublicationSql} desc, e.created_at desc, e.external_id asc
       limit $${rowLimitIndex} offset $${rowOffsetIndex}
       `,
       rowParams

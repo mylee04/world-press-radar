@@ -110,6 +110,18 @@ Common query parameters:
 - `source`
 - `section`
 - `language`
+- `q`
+- `keyword`
+
+### Multilingual monitoring
+
+Repeat `keyword` for alternatives. For example, a search for `keyword=Seoul&keyword=서울&keyword=ソウル` matches any term in the original title or stored snippet. Matching is case-insensitive and literal, including commas, percent signs and underscores. Pass each term through URL encoding. The returned snippet may be shorter than the stored snippet.
+
+Send up to 30 nonempty values of up to 80 Unicode code points each. Invalid input returns HTTP 400. The response echoes the trimmed, deduplicated list in `params.keywords`. The existing `q` search covers title, source, country and feed categories. Combining it with `keyword` requires both filters to match. Token restrictions and all other filters still apply.
+
+`country` filters the article country. Read `items[].sourceCountry` for the publisher country. An unknown publisher country is `null`. For foreign coverage of a domestic issue, keep the article country independent of the publisher country.
+
+Use `hasMore` to decide whether to request another page. The effective `params.limit` is capped by your token and at most 200. If `totalIsEstimate` is true, the count is approximate.
 
 ## Security rules
 
