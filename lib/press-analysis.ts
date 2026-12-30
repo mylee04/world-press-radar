@@ -12,7 +12,7 @@ export type AnalysisReport={
 };
 export type Study=AnalysisReport & {
   message:string; aliases:string[]; profiles:string[]; created:number; revision:number;
-  limited?:boolean; scans:Record<string,number>; model?:string; fallback?:boolean;
+  strictTerms?:boolean; limited?:boolean; scans:Record<string,number>; model?:string; fallback?:boolean;
 };
 export type StudyWatch=Watch & {studies?:Study[]};
 export type StudyProfile=Pick<Watch,'id'|'input'|'auto'|'running'|'trimmed'> & {
@@ -21,6 +21,12 @@ export type StudyProfile=Pick<Watch,'id'|'input'|'auto'|'running'|'trimmed'> & {
 export type AnalysisBoard={profiles:StudyProfile[];studies:Study[];pending:string[];now:number};
 export const dayMs=86400000;
 const limit=100;
+// Screening an entire feed yields many incidental neighbors. Exact local-language terms
+// still qualify regardless of the embedding score, including keyword-only sources.
+export const minimumSimilarity={policy:0.76,release:0.80};
+function qualifies(s:Study,terms:string[],score:number|null) {
+  return terms.length>0 || (!s.strictTerms && score!==null && score>=minimumSimilarity[s.kind]);
+}
 
 function field(value:unknown,max:number,optional=false){
   if(typeof value!=='string'||value.length>max||(!optional&&!value.trim())||/[\u0000-\u001f]/.test(value))
@@ -41,7 +47,7 @@ export function createStudy(q:Record<string,unknown>,profiles:string[],now:numbe
   const name=field(q.name,160);
   if(name.length<3)throw Error('정책명 또는 보도자료 제목을 세 글자 이상 입력하세요.');
   return {id,kind,name,agency:field(q.agency??'',80,kind==='policy'),message:field(q.message??'',400,true),
-    start,end,aliases,profiles:[...new Set<string>(q.profiles)],created:now,revision:1,scans:{},hits:[]};
+    start,end,aliases,strictTerms:q.strictTerms===true,profiles:[...new Set<string>(q.profiles)],created:now,revision:1,scans:{},hits:[]};
 }
 export function studiesFor(watches:StudyWatch[]){
   return watches.flatMap(w=>w.studies??[]).sort((a,b)=>b.created-a.created);
@@ -55,6 +61,9 @@ export function pruneStudies(all:StudyWatch[],now:number){
     w.studies=w.studies.filter(s=>s.end>now-7*dayMs&&s.profiles.every(id=>ids.has(id)));
     if(before!==w.studies.length)changed=true;
     for(const s of w.studies){
+      // Re-evaluate provisional matches from earlier versions without discarding any human judgment.
+      const current=s.hits.filter(h=>h.reviewedAt||h.relevant!=='candidate'||qualifies(s,h.terms,h.score));
+      if(current.length!==s.hits.length){s.hits=current;changed=true;}
       const n=s.hits.length;
       s.hits=s.hits.filter(h=>Date.parse(h.row.at)>now-7*dayMs);
       if(n!==s.hits.length){s.limited=true;changed=true;}
@@ -91,7 +100,7 @@ export function hitFor(s:Study,w:Pick<Watch,'id'|'criteria'>,r:Screened,vectors:
     const query=vectors.get(text);
     if(query)score=Math.max(score??-1,dot(vector,query));
   }
-  if(!terms.length && (score===null||score<(s.kind==='policy'?0.56:0.65)))return;
+  if(!qualifies(s,terms,score))return;
   // Store only the evidence required for this separate review. Do not duplicate operator notes.
   const row:Screened={...r,decisions:[],article:{...r.article,snippet:''},match:{
     kind:'review',tone:r.match.tone,against:'',topic:'',hit:'',urgent:'',learned:'',similarity:null

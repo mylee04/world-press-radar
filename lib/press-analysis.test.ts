@@ -31,8 +31,12 @@ test('cross-language threshold and publisher restrictions do not create a human 
   const v:Corpus=new Map([[q.name,[1,0]],[other.article.title,[0.6,0.8]]]);
   assert.equal(hitFor(make(),w,other,v,now),undefined);
   const s=make({kind:'policy'});
+  assert.equal(hitFor(s,w,other,v,now),undefined);
+  v.set(other.article.title,[0.78,Math.sqrt(1-0.78**2)]);
+  assert.equal(hitFor(make(),w,other,v,now),undefined);
+  assert.equal(hitFor(make({kind:'policy',strictTerms:true}),w,other,v,now),undefined);
   const h=hitFor(s,w,other,v,now)!;
-  assert.equal(h.score,0.6);
+  assert.equal(h.score,0.78);
   assert.equal(h.relevant,'candidate');
   assert.equal(h.row.article.snippet,'');
   other.article.source='한국일보';
@@ -75,4 +79,16 @@ test('project cap preserves adjudicated evidence as new matches arrive',()=>{
   assert.equal(s.hits.length,100);
   assert.equal(s.limited,true);
   assert.equal(s.hits[0].relevant,'rejected');
+});
+
+test('incidental feed matches are pruned while direct mentions and reviewed evidence survive',()=>{
+  const s=make({kind:'policy'});
+  const entries=[row(q.name),row(q.name,t,'https://example.org/2'),row(q.name,t,'https://example.org/3')];
+  collectStudy(s,w,entries,new Map(),now);
+  s.hits[0].terms=[];s.hits[0].score=0.69;
+  s.hits[1].terms=[];s.hits[1].score=0.56;s.hits[1].relevant='confirmed';
+  const owner={...w,studies:[s]};
+  assert.equal(pruneStudies([owner,{...w,id:'b'}],now),true);
+  assert.deepEqual(s.hits.map(h=>h.relevant),['confirmed','candidate']);
+  assert.equal(s.hits[1].terms[0],q.name);
 });

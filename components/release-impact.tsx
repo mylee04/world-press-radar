@@ -83,7 +83,7 @@ function Pickups({item,demo,onDecision}:Pick<Props,'demo'|'onDecision'> & {item:
       {(Object.keys(filters) as (keyof typeof filters)[]).map(f => <button type="button" key={f}
         aria-pressed={f===filter} onClick={() => {setFilter(f);setLimit(4);}}>{filters[f]} {item[f].length}</button>)}
     </div>
-    <p>같은 링크나 24시간 안에 나온 같은 제목을 묶습니다. 기사 제목에 등록한 표현이 있거나 의미 유사도가 0.65 이상이면 검토 대상으로 올립니다.</p>
+    <p>같은 링크나 24시간 안에 나온 같은 제목을 묶습니다. 등록 표현과 의미 유사도 등 기사별 근거를 원문과 대조해 판정하세요.</p>
     {!groups.length && <p role="status">이 분류에 해당하는 기사가 없습니다.</p>}
     {groups.slice(0,limit).map(hits => {
       const evidence = (hit:AnalysisHit) => <Evidence key={hit.row.article.url} hit={hit}

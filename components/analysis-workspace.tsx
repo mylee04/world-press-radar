@@ -6,7 +6,7 @@ import { PolicyCoverage } from './policy-coverage';
 import { ReleaseImpact } from './release-impact';
 import { kst, terms } from '@/lib/foreign-monitor';
 import { isDomesticInput } from '@/lib/domestic-profile';
-import { dayMs, decideStudy, type AnalysisBoard, type AnalysisHit, type Study, type StudyProfile } from '@/lib/press-analysis';
+import { dayMs, minimumSimilarity, decideStudy, type AnalysisBoard, type AnalysisHit, type Study, type StudyProfile } from '@/lib/press-analysis';
 import sample from '@/data/analysis-preview.json';
 
 type Kind=Study['kind'];
@@ -32,7 +32,7 @@ function NewStudy({profiles,kind,create,close}:{profiles:StudyProfile[];kind:Kin
     e.preventDefault();
     const data=new FormData(e.currentTarget);
     create({op:'create',kind,name:data.get('name'),agency:data.get('agency')||'',message:data.get('message'),
-      aliases:terms(String(data.get('aliases'))),profiles:ids,start:time(start),end:time(end)});
+      aliases:terms(String(data.get('aliases'))),strictTerms:data.has('strictTerms'),profiles:ids,start:time(start),end:time(end)});
   }}>
     <h2>{release?'보도자료 등록':'정책 주제 등록'}</h2>
     {release&&<label>배포 기관<input required name="agency" maxLength={80} placeholder="기관 비교에 사용할 이름"/></label>}
@@ -43,6 +43,7 @@ function NewStudy({profiles,kind,create,close}:{profiles:StudyProfile[];kind:Kin
     <label>같은 의미의 표현 (선택)
       <input name="aliases" maxLength={2000} placeholder="예시) 대중교통 정기권, transit pass, 交通定期券"/></label>
     <p>쉼표로 구분해 최대 20개까지 넣을 수 있습니다. 한 표현만 일치해도 후보가 되므로 구체적인 표현을 권합니다.</p>
+    <label className="fm-check"><input name="strictTerms" type="checkbox"/>등록한 이름이나 표현이 제목에 들어간 기사만 포함</label>
     <div className="an-period">
       <label>{release?'배포 시각':'분석 시작'} (KST)<input type="datetime-local" required value={start} onChange={e=>{
         setStart(e.target.value);
@@ -158,7 +159,8 @@ function Workspace({demo,initial,showExamples}:{demo:boolean;initial:Kind;showEx
           <summary>분석 조건과 자료 범위 · 프로필 {profiles.length}개</summary>
           <p>{current.message||current.name}</p>
           {!!current.aliases.length&&<p>일치 표현 · {current.aliases.join(' / ')}</p>}
-          <p>표현이 일치하거나 제목의 다국어 의미 유사도가 {release?'0.65':'0.56'} 이상이면 후보에 넣습니다. 점수는 확률이 아닙니다. 기사 선별 판정과 이번 분석의 판정은 구분됩니다.</p>
+          <p>{current.strictTerms?'등록한 분석명이나 일치 표현이 제목에 있는 기사만 표시합니다.':
+            '등록한 이름이나 표현이 제목에 있거나 의미 유사도가 '+minimumSimilarity[current.kind].toFixed(2)+' 이상이면 후보에 넣습니다.'} 점수는 확률이 아닙니다. 기사 선별 판정과 이번 분석의 판정은 구분됩니다.</p>
           {current.model&&<p>의미 모델 · {current.model}</p>}
           {profiles.map(p=><p key={p.id}>{sourceKind(p)} · {p.name} · {p.auto?'자동':'수동'} · {current.scans[p.id]?
             '조회 '+kst(current.scans[p.id])+' KST':'보관 목록만 사용'}{p.failed?' · 조회 실패':''}{(p.trimmed||p.partial)?' · 일부 자료':''}</p>)}
