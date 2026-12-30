@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { coverageRows, coverageCsv, collectionLabel, requiredNames } from './domestic-coverage';
 import { brandKey, domesticPublishers, regionalCount, regions } from './domestic-publishers';
+import { tenders } from "./domestic-tenders";
 
 test('each primary area has distinct Korean news sources with fixed HTTPS endpoints',()=>{
   assert.equal(regions.length,18);
@@ -29,4 +30,17 @@ test('CSV handles pasted quotes and formula prefixes and separates collection fr
   assert.ok(csv.startsWith('\uFEFF'));
   assert.ok(csv.includes('"\'=1+2"')&&csv.includes('"\'＋3"')&&csv.includes('"a""b"'));
   assert.ok(csv.includes('확인 기록 없음')&&csv.includes('상업적 사용 사전 문의'));
+});
+
+test('tender presets retain the official lists including unregistered names',()=>{
+  const counts=new Map([['인천 남동구',28],['파주시',36],['고양시',87]]);
+  assert.equal(tenders.length,counts.size);
+  for(const t of tenders) {
+    assert.equal(new URL(t.url).hostname,'www.g2b.go.kr');
+    assert.equal(t.names.length,counts.get(t.agency));
+    assert.deepEqual(requiredNames(t.names.join('\n')),t.names);
+  }
+  const rows=coverageRows(tenders[0].names);
+  assert.equal(rows.find(r=>r.requested==='전국매일')?.publisher,undefined);
+  assert.equal(rows.find(r=>r.requested==='경인일보')?.publisher?.region,'경기');
 });

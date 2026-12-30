@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useCustomerAccess } from './customer-access-provider';
 import { brandKey, domesticPublishers, regionalCount, regions } from '@/lib/domestic-publishers';
+import { tenders } from '@/lib/domestic-tenders';
 import {
   checkedTime, collectionLabel, coverageCsv, coverageRows, requiredNames, rightsNote,
   type Observation,
@@ -15,6 +16,8 @@ type Filter='전체'|'등록'|'미등록'|'수집 점검';
 export function DomesticCoverage() {
   const {isReady,hasToken}=useCustomerAccess();
   const [text,setText]=useState('');
+  const [agency,setAgency]=useState('');
+  const tender=tenders.find(t=>t.agency===agency);
   const [query,setQuery]=useState('');
   const [region,setRegion]=useState('');
   const [filter,setFilter]=useState<Filter>('전체');
@@ -37,7 +40,7 @@ export function DomesticCoverage() {
   },[isReady,hasToken,refresh]);
 
   const observation=hasToken?data?.observation:null;
-  const names=requiredNames(text);
+  const names=tender?.names??requiredNames(text);
   const rows=coverageRows(names,observation);
   const missing=rows.filter(row=>!row.publisher).length;
   const found=rows.length-missing;
@@ -58,7 +61,7 @@ export function DomesticCoverage() {
   function download(){
     const a=document.createElement('a');
     a.href=URL.createObjectURL(new Blob([coverageCsv(rows)],{type:'text/csv;charset=utf-8'}));
-    a.download='국내-웹매체-'+(names.length?'공고대조-':'등록목록-')+today()+'.csv';
+    a.download='국내-웹매체-'+(tender?tender.agency+'-2027-':names.length?'공고대조-':'등록목록-')+today()+'.csv';
     a.click();
     window.setTimeout(()=>URL.revokeObjectURL(a.href),30000);
   }
@@ -72,17 +75,24 @@ export function DomesticCoverage() {
     <div className="dc-layout">
       <section className="dc-paste">
         <h2>공고의 필수 매체</h2>
-        <label>줄바꿈 또는 쉼표로 매체명을 구분하세요.
+        <select aria-label="공고 선택" value={agency} onChange={e=>{setAgency(e.target.value);reset();}}>
+          <option value="">직접 입력 또는 공고 선택</option>
+          {tenders.map(t=><option key={t.agency} value={t.agency}>2027년 {t.agency} · {t.names.length}곳</option>)}
+        </select>
+        {tender?<div>
+          <a href={tender.url} target="_blank" rel="noopener noreferrer">나라장터 과업지시서 다운로드 ↗</a>
+          <p className="fm-dim">과업지시서에 적힌 명칭을 기준으로 대조합니다. 정정 공고와 매체 변경 여부를 확인하세요.</p>
+        </div>:<><label>줄바꿈 또는 쉼표로 매체명을 구분하세요.
           <textarea rows={5} maxLength={16000} value={text} placeholder={'경기신문, 중부일보, 군포신문\n부산일보, 부산신문'}
             onChange={e=>{setText(e.target.value);reset();}}/>
         </label>
         <div className="fm-line"><button onClick={()=>{setText('경기신문, 중부일보, 군포신문, 부산일보, 부산신문, KBS');reset();}}>예시 넣기</button>
           <button disabled={!text} onClick={()=>{setText('');reset();}}>입력 지우기</button>
-        </div>
+        </div></>}
         <p className="fm-dim">이 브라우저에서만 대조합니다. 중복을 빼고 공백과 영문 대소문자를 무시하되, 비슷한 이름은 합치지 않습니다.</p>
       </section>
       <section className="dc-summary" aria-live="polite">
-        <h2>{names.length?'입력한 매체 '+rows.length+'곳':'국내 웹 매체 '+domesticPublishers.length+'곳'}</h2>
+        <h2>{names.length?(tender?tender.agency+' 지정 매체 ':'입력한 매체 ')+rows.length+'곳':'국내 웹 매체 '+domesticPublishers.length+'곳'}</h2>
         <div className="dc-counts">{names.length?<><div>등록<strong>{found}</strong></div><div>미등록<strong>{missing}</strong></div></>:
         <><div>지역 매체<strong>{regionalCount}</strong></div><div>전국 매체<strong>{domesticPublishers.length-regionalCount}</strong></div></>}
         <div>취재권역<strong>{new Set(rows.flatMap(({publisher:p})=>p&&p.region!=='전국'?[p.region]:[])).size}</strong></div></div>
