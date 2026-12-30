@@ -1,0 +1,103 @@
+{
+  "day": "2026-12-30",
+  "agency": "군포시 언론 동향 · 내부 시범",
+  "model": "paraphrase-multilingual-MiniLM-L12-v2-q8@2c4055b1",
+  "data": [
+    {
+      "url": "https://www.kgdm.co.kr/news/articleView.html?idxno=2021312",
+      "source": "경기도민일보",
+      "published": "2026-12-30T03:35:27+09:00",
+      "related": false,
+      "reason": "인천도시철도 이용 인원 기록을 설명하며 군포시의 사업이나 주민 현안이 없음.",
+      "match": "exclude"
+    },
+    {
+      "url": "https://www.enewstoday.co.kr/news/articleView.html?idxno=2509891",
+      "source": "이뉴스투데이",
+      "published": "2026-12-30T09:10:00+09:00",
+      "related": true,
+      "reason": "군포시의 교통 정책 수상 배경과 향후 광역 교통 계획을 다룸.",
+      "match": "candidate"
+    },
+    {
+      "url": "https://www.joongboo.com/news/articleView.html?idxno=363746535",
+      "source": "중부일보",
+      "published": "2026-12-30T09:48:00+09:00",
+      "related": true,
+      "reason": "군포시 교통복지 정책의 성과와 정부 평가 결과를 보도함.",
+      "match": "candidate"
+    },
+    {
+      "url": "https://www.kgdm.co.kr/news/articleView.html?idxno=2021331",
+      "source": "경기도민일보",
+      "published": "2026-12-30T10:25:20+09:00",
+      "related": true,
+      "reason": "군포도시공사가 시립 체육시설의 노년층 수영 프로그램을 확대함.",
+      "match": "candidate"
+    },
+    {
+      "url": "https://www.enewstoday.co.kr/news/articleView.html?idxno=2510028",
+      "source": "이뉴스투데이",
+      "published": "2026-12-30T11:20:00+09:00",
+      "related": true,
+      "reason": "의왕시가 중심이나 본문에 군포시가 공동 추진한 신분당선 연장의 국가 계획 검토 결과가 포함됨.",
+      "match": "exclude"
+    },
+    {
+      "url": "https://www.kgdm.co.kr/news/articleView.html?idxno=2021340",
+      "source": "경기도민일보",
+      "published": "2026-12-30T11:21:27+09:00",
+      "related": true,
+      "reason": "군포시의 대중교통 정책 평가 결과와 후속 교통사업을 다룸.",
+      "match": "candidate"
+    },
+    {
+      "url": "https://www.joongboo.com/news/articleView.html?idxno=363746561",
+      "source": "중부일보",
+      "published": "2026-12-30T11:48:00+09:00",
+      "related": true,
+      "reason": "군포와 의왕의 학교 안전 개선 사업 및 예산 집행을 함께 다룸.",
+      "match": "candidate"
+    },
+    {
+      "url": "https://www.kgdm.co.kr/news/articleView.html?idxno=2021344",
+      "source": "경기도민일보",
+      "published": "2026-12-30T12:21:43+09:00",
+      "related": false,
+      "reason": "경기도 김포시 도시철도 증편 소식으로 군포와 지명이 비슷하나 사업 주체와 대상 지역이 다름.",
+      "match": "exclude"
+    },
+    {
+      "url": "https://www.joongboo.com/news/articleView.html?idxno=363746593",
+      "source": "중부일보",
+      "published": "2026-12-30T15:21:00+09:00",
+      "related": false,
+      "reason": "군포는 선수의 소속 학교 소재지로만 등장하고 본문은 평창에서 열린 운동 경기 결과임.",
+      "match": "exclude"
+    },
+    {
+      "url": "https://www.kgdm.co.kr/news/articleView.html?idxno=2021377",
+      "source": "경기도민일보",
+      "published": "2026-12-30T16:05:03+09:00",
+      "related": false,
+      "reason": "이천시 관내 고속도로 진출입시설 개통이 중심이며 군포시와 연결된 사업이 아님.",
+      "match": "exclude"
+    },
+    {
+      "url": "https://www.joongboo.com/news/articleView.html?idxno=363746613",
+      "source": "중부일보",
+      "published": "2026-12-30T16:52:00+09:00",
+      "related": false,
+      "reason": "이웃 의왕시의 지역안전 평가 결과만 다루며 군포 관련 조치는 없음.",
+      "match": "exclude"
+    },
+    {
+      "url": "https://www.enewstoday.co.kr/news/articleView.html?idxno=2510383",
+      "source": "이뉴스투데이",
+      "published": "2026-12-30T18:35:00+09:00",
+      "related": false,
+      "reason": "수원시의회 의원들의 기부 활동으로 군포시의회와 무관함.",
+      "match": "exclude"
+    }
+  ]
+}

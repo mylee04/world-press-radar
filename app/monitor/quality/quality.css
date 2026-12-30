@@ -1,0 +1,31 @@
+.pq .fm-head {margin-bottom:12px}
+.pq-example,.pq-form {border:1px solid var(--line);border-radius:14px;padding:20px;background:white;margin-block:16px 24px}
+.pq-example p,.pq-form p,.pq>p,.pq small {font-size:14px;color:var(--muted);margin:7px 0}
+.pq .pq-miss {padding:10px 14px;background:#fff3e2;color:#733815;border-radius:8px}
+.pq-form .fm-warn {color:var(--warn)}
+.pq-result {border-top:1px solid var(--line);margin-top:18px;padding-top:18px}
+.pq-example details,.pq-form details {margin:14px 0;border-top:1px solid var(--line);padding-top:12px;font-size:14px}
+.pq-example details:last-child {margin-bottom:0}
+.pq-grid {display:grid;grid-template-columns:1.35fr 1fr 1fr;gap:12px;margin-block:14px}
+.pq-files {grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}
+.pq-files>div {background:var(--shade);padding:12px;border-radius:10px}
+.pq-files input {font-size:13px;padding:8px;border-color:var(--line)}
+.pq-files button {border:0;background:none;color:var(--teal);font-size:13px;min-height:28px;padding:4px 0;text-decoration:underline;text-underline-offset:3px}
+.pq-metrics {display:grid;grid-template-columns:repeat(4,1fr);border-radius:12px;background:var(--navy);color:white;margin:14px 0;gap:16px;padding:18px}
+.pq-metrics dt {color:#d5f3eb;font-size:14px;font-weight:650}
+.pq-metrics dd {font-size:clamp(20px,2.4vw,29px);font-weight:700;font-variant-numeric:tabular-nums;margin:4px 0}
+.pq-metrics span {font-size:13px;color:#c7dde1}
+.pq-line {display:grid;grid-template-columns:1fr 1fr 2.5fr;gap:10px;border-bottom:1px solid var(--line);padding:10px 0}
+.pq-table {overflow-x:auto}
+.pq-table table {border-collapse:collapse;font-size:14px;width:100%;white-space:nowrap}
+.pq-table th,.pq-table td {padding:10px;text-align:right;border-bottom:1px solid var(--line)}
+.pq-table th:first-child,.pq-table caption {text-align:left}
+.pq-table caption {font-weight:650;padding:10px 0}
+.pq-table thead {background:var(--shade)}
+@media(max-width:740px){
+  .pq-example,.pq-form {padding:12px}
+  .pq-grid:not(.pq-files),.pq-metrics,.pq-line {grid-template-columns:1fr 1fr}
+  .pq-metrics {padding:14px}
+  .pq-grid:not(.pq-files)>label:first-child,.pq-line>*:last-child {grid-column:1/-1}
+  .pq input[type=date] {font-size:13px;padding:6px}
+}

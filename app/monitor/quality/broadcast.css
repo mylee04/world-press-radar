@@ -1,0 +1,12 @@
+.fm .bc-desk {margin:18px 0;padding:15px 18px;background:#fff;border:1px solid var(--line);border-radius:12px;overflow-wrap:anywhere}
+.fm .bc-desk summary {color:var(--navy);font-size:16px}
+.fm .bc-desk p {font-size:14px;color:var(--muted);margin:9px 0}
+.fm .bc-desk .fm-warn {color:var(--warn)}
+.fm .bc-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:12px;margin:10px 0}
+.fm .bc-desk .bc-review {border-block:1px solid var(--line);padding:12px 0;margin:12px 0}
+.fm .bc-review details,.fm .bc-review .fm-line {margin:12px 0}
+.fm .bc-player video {display:block;width:min(100%,630px);max-height:330px;margin:10px 0;background:var(--navy)}
+.fm .bc-cues {border-radius:8px;overflow:auto;max-height:260px;border:1px solid var(--line);margin:10px 0}
+.fm .bc-cues>div {color:var(--muted);font-size:14px;padding:6px 12px}
+.fm .bc-cues .bc-match {background:#e3f2ee;color:var(--navy)}
+.fm .bc-cues time {font-variant-numeric:tabular-nums;margin-right:8px;color:var(--teal)}

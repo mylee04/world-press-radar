@@ -10,7 +10,7 @@ export type Brief = {
   rows:Screened[]; edits:Edit[]; reviewer:string; basis:string;
   status:'draft'|'approved'|'queued'|'sending'|'sent'|'failed';
   suggestions?:Record<number,Suggestion>; overview?:string;
-  approvedAt?:number; target?:Target;
+  approvedAt?:number; target?:Target; dispatchAt?:number;
   history:{at:number; event:string; by:string}[];
 };
 type Desk = {schedule:Schedule; since:number; revision:number; reports:Brief[]};
@@ -136,16 +136,18 @@ export function briefCommand(w:BriefWatch,q:Record<string,unknown>,now:number,ta
         }
         record(b,now,q.op==='approve'?'승인':'초안 저장',b.reviewer);
       }else if(q.op==='revise' && ['approved','queued','failed'].includes(b.status)){
-        b.status='draft'; delete b.approvedAt; delete b.target;
+        b.status='draft'; delete b.approvedAt; delete b.target; delete b.dispatchAt;
         record(b,now,'승인 해제 및 수정');
       }else if(q.op==='queue' && (b.status==='approved'||b.status==='failed')){
         if(!b.approvedAt || !target || target.id!==q.targetId || q.confirm!==true || (b.target && b.target.id!==target.id))
           throw Error('등록된 수신처와 발송 동의를 다시 확인하세요.');
         briefEntries(b);
+        const early=q.early===true;
         b.status='queued'; b.target=target;
-        record(b,now,'전송 예약');
+        b.dispatchAt=early?Math.max(b.issue.prepare,b.issue.due-120_000):b.issue.due;
+        record(b,now,early?'마감 2분 전부터 전송 예약':'전송 예약');
       }else if(q.op==='cancel' && b.status==='queued'){
-        b.status='approved'; delete b.target;
+        b.status='approved'; delete b.target; delete b.dispatchAt;
         record(b,now,'예약 취소');
       }else throw Error('현재 상태에서는 처리할 수 없습니다.');
       d.reports[d.reports.indexOf(prior)]=b;
@@ -167,7 +169,7 @@ export function briefCommand(w:BriefWatch,q:Record<string,unknown>,now:number,ta
 
 // Only reviewed content leaves the desk. A retry of the same approval keeps its idempotency key.
 export function prepareDelivery(w:BriefWatch,b:Brief,now:number) {
-  if(!b.approvedAt || !b.target || b.status!=='queued' || b.issue.due>now) return;
+  if(!b.approvedAt || !b.target || b.status!=='queued' || (b.dispatchAt??b.issue.due)>now) return;
   const items=briefEntries(b).map(({article,review})=>({
     source:article.source, url:article.url, published:article.publicationDatetime,summary:review.summary,urgent:review.urgent,
   }));

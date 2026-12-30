@@ -24,6 +24,7 @@ export function PressBriefings({watch,demo,local,send,pending}:Props) {
   const [editing,setEditing]=useState(false);
   const [daily,setDaily]=useState(false);
   const [updated,setUpdated]=useState(false);
+  const [earlyFor,setEarlyFor]=useState('');
   const [rights,setRights]=useState(false);
   const [busy,setBusy]=useState(false);
   const [message,setMessage]=useState('');
@@ -33,6 +34,8 @@ export function PressBriefings({watch,demo,local,send,pending}:Props) {
   const now=demo?Date.parse(watch.scan!.at):Date.now();
   const s=board?.schedule??defaultSchedule;
   const b=board?.selected;
+  const early=!!b&&earlyFor===b.key&&b.issue.due-b.issue.prepare>=120000;
+  const sendTime=b?b.issue.due-(early?120000:0):0;
   const rescheduling=JSON.stringify(settings)!==JSON.stringify(s);
   const dirty=updated || rescheduling;
   useEffect(()=>{
@@ -249,10 +252,17 @@ export function PressBriefings({watch,demo,local,send,pending}:Props) {
                   if(window.confirm('승인과 대기 중인 전송 예약을 해제하고 수정할까요?'))void run({op:'revise'});
                 }}>승인 해제 후 수정</button>}
                 {b.status==='queued'&&<button onClick={()=>void run({op:'cancel'})}>전송 예약 취소</button>}
-                {!(daily&&board.daily)&&board.target&&(b.status==='approved'||b.status==='failed')&&<button onClick={()=>{
-                  if(window.confirm(board.target!.label+'에 승인한 요약과 출처, 링크를 '+(now>=b.issue.due?'지금':'마감 시각에')+' 전송할까요?'))
-                    void run({op:'queue',targetId:board.target!.id,confirm:true});
-                }}>{board.target.label}에 {now>=b.issue.due?'지금 전송':'전송 예약'}</button>}
+                {b.status==='queued'&&<span>전송 시작 예정 · {kst(b.dispatchAt??b.issue.due)} KST 이후</span>}
+                {!(daily&&board.daily)&&board.target&&(b.status==='approved'||b.status==='failed')&&<>
+                  {b.issue.due>now&&b.issue.due-b.issue.prepare>=120000&&<label className="fm-check">
+                    <input type="checkbox" checked={early} onChange={e=>setEarlyFor(e.target.checked?b.key:'')}/>
+                    마감 2분 전부터 전송 (마감에 시작하면 접수가 늦어질 수 있습니다)
+                  </label>}
+                  <button onClick={()=>{
+                    if(window.confirm(board.target!.label+'에 승인한 요약과 출처, 링크를 '+(Date.now()>=sendTime?'다음 점검 시':kst(sendTime)+' KST부터')+' 전송할까요?'))
+                      void run({op:'queue',targetId:board.target!.id,confirm:true,early});
+                  }}>{board.target.label}에 {now>=sendTime?'지금 전송':'전송 예약'}</button>
+                </>}
                 {b.target&&<span>수신처 · {b.target.label}</span>}
               </div>
             </>}

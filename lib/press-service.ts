@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { IncomingMessage } from 'node:http';
 import { collectDomesticRss } from './domestic-rss';
@@ -14,6 +14,7 @@ import { pruneTrend, trendView, updateTrend, type TrendWatch } from './press-tre
 import { acceptable, articleKey, collectStudy, createStudy, decideStudy, pruneStudies, queries, studiesFor,
   useTitle, type AnalysisBoard, type Study, type StudyWatch } from './press-analysis';
 import { pruneRisks, recordRiskRun, riskCommand, riskSummary, type RiskWatch } from './press-risk';
+import { expireEvidence, lookupEvidence, observe } from './press-observation';
 import { embed } from './press-vectors';
 import { choices, semanticInput, parseCriteria, scoreRows, screeningTexts, type Choice, type Screened, type Watch } from './press-match';
 
@@ -36,6 +37,13 @@ export function rssAllowed(p:Policy) {
   return p.roles.has('admin') && ![p.allowedCountries,p.allowedSources,p.allowedLanguages,p.allowedSections].some(a=>a?.length);
 }
 function path(p:Policy){return resolve(folder(),fingerprint(p)+'.json');}
+function evidencePath(p:Policy,w:Watch){
+  return resolve(folder(),fingerprint(p)+'.'+createHash('sha256').update(w.id).digest('hex')+'.observations');
+}
+function measure(p:Policy,w:StoredWatch,rows:Screened[]|null){
+  try{observe(evidencePath(p,w),w,rows,Date.now());}
+  catch{console.error('[press-monitor] cannot record screening evidence');}
+}
 function save(p:Policy, watches:Watch[]){
   mkdirSync(folder(),{recursive:true,mode:0o700});
   const filename=path(p);
@@ -171,11 +179,12 @@ async function run(p:Policy,w:Watch) {
     updateTrend(current,Date.now(),previous);
     const draft=captureDue(current,Date.parse(at),Date.now());
     save(p,all);
+    measure(p,current,fresh);
     if(draft) suggest(p,current.id,draft);
   } catch {
     const all=load(p);
     const current=all.find(other=>other.id===w.id);
-    if(current){current.lastAttempt=at;current.error=message;recordRiskRun(current,Date.now(),false);save(p,all);}
+    if(current){current.lastAttempt=at;current.error=message;recordRiskRun(current,Date.now(),false);save(p,all);measure(p,current,null);}
   }
 }
 function suggest(p:Policy,id:string,b:Brief,request:SummaryRequest={}){
@@ -218,13 +227,20 @@ function dispatch(p:Policy,w:BriefWatch,all:StoredWatch[],now:number) {
   }
 }
 export function startMonitoring(policies:Policy[]) {
+  let nextCleanup=0;
   const tick=()=>{
+    const cleanup=Date.now()>=nextCleanup;
+    if(cleanup) nextCleanup=Date.now()+3600000;
     for(const p of policies) {
       if(!p.roles.has('read')) continue;
       try {
         const all=load(p);
         const now=Date.now();
         for(const w of all) {
+          if(cleanup){
+            try{expireEvidence(evidencePath(p,w),now);}
+            catch{console.error('[press-monitor] cannot expire screening evidence');}
+          }
           if(w.desk && isDomesticInput(w.input) && (w.input!=='kr'||rssAllowed(p))) dispatch(p,w,all,now);
           const last=w.lastAttempt?Date.parse(w.lastAttempt):0;
           if(w.auto && (now-last>=delay || (dueIssue(w,now)?.prepare??0)>last)) begin(p,w);
@@ -319,6 +335,15 @@ async function readCommand(req:IncomingMessage){
 export async function pressRequest(req:IncomingMessage,p:Policy,url:URL) {
   try {
     const scope=url.searchParams.get('scope');
+    if(scope==='quality'){
+      const watches=load(p).filter(w=>!['rss','kr'].includes(w.input)||rssAllowed(p));
+      if(req.method==='GET')return {status:200,body:{profiles:watches.map(w=>({id:w.id,name:w.criteria.name,input:w.input}))}};
+      const command=await readCommand(req);
+      const watch=watches.find(w=>w.id===command.id);
+      if(!watch||command.action!=='quality')throw new BadRequest('검증할 프로필을 다시 선택하세요.');
+      try{return {status:200,body:lookupEvidence(evidencePath(p,watch),watch,command.keys,Date.now())};}
+      catch{throw new BadRequest('수집 기록 또는 정답표 식별값을 확인하세요. 운영 대조는 최대 5,000건입니다.');}
+    }
     if(req.method==='GET' && scope==='risk')return riskRequest(p,{op:'open'});
     if(req.method==='GET' && scope==='analysis')
       return {status:200,body:analysisRequest(p,{op:'open'},load(p))};
@@ -395,6 +420,7 @@ export async function pressRequest(req:IncomingMessage,p:Policy,url:URL) {
     }else{
       if(!current) throw new BadRequest('프로필을 다시 선택하세요.');
       if(q.action==='remove'){
+        rmSync(evidencePath(p,current),{force:true});
         all.splice(all.indexOf(current),1);
         const shared=current.riskBook?.filters.filter(f=>!f.profile);
         if(all[0]&&shared?.length){

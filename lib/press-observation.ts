@@ -1,0 +1,74 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { qualityUrl } from './press-quality-key';
+import type { Screened } from './press-match';
+import type { BriefWatch } from './press-briefing';
+import { deliverySlots } from './press-punctuality';
+
+const week=7*86400000;
+const limit=100000;
+type Evidence={published:number; collected:number; source:string; choice:Screened['match']['kind']; model:string; rule:string};
+type Run={at:number; partial:boolean; error:boolean; invalid:number};
+type Log={articles:Record<string,Evidence>; scans:Run[]; truncated?:number};
+export function webKey(profile:string,url:string) {
+  return createHash('sha256').update(profile+'\n'+qualityUrl(url)).digest('hex');
+}
+function read(file:string,now:number):Log {
+  let data:Log;
+  try {data=JSON.parse(readFileSync(file,'utf8'));}
+  catch(e){
+    if((e as NodeJS.ErrnoException).code==='ENOENT')return {articles:{},scans:[]};
+    throw e;
+  }
+  const cutoff=now-week;
+  for(const [key,row] of Object.entries(data.articles))if(row.collected<=cutoff)delete data.articles[key];
+  data.scans=data.scans.filter(s=>s.at>cutoff);
+  if(data.truncated && data.truncated<=cutoff)delete data.truncated;
+  return data;
+}
+function write(file:string,data:Log){
+  const tmp=file+'.'+randomUUID()+'.tmp';
+  try{
+    writeFileSync(tmp,JSON.stringify(data),{mode:0o600,flag:'wx'});
+    renameSync(tmp,file);
+  }finally{rmSync(tmp,{force:true});}
+}
+export function expireEvidence(file:string,now:number){
+  const data=read(file,now);
+  if(!data.scans.length)rmSync(file,{force:true});
+  else write(file,data);
+}
+// A later editorial decision or a new model run must not improve the historical prediction.
+export function observe(file:string,w:BriefWatch,batch:Screened[]|null,now:number){
+  const data=read(file,now);
+  let invalid=0;
+  for(const row of batch??[]){
+    const {source,url,publicationDatetime}=row.article;
+    const published=Date.parse(publicationDatetime);
+    if(!Number.isFinite(published)||!source||!qualityUrl(url)){invalid++;continue;}
+    const key=webKey(w.id,url);
+    data.articles[key]??={published,collected:now,source,choice:row.match.kind,model:row.model,rule:row.rule};
+  }
+  const keys=Object.keys(data.articles);
+  if(keys.length>limit){
+    for(const key of keys.slice(0,keys.length-limit))delete data.articles[key];
+    data.truncated=now;
+  }
+  data.scans.push({at:now,partial:!!batch&&!!w.scan?.partial,error:!batch,invalid});
+  write(file,data);
+}
+export function lookupEvidence(file:string,w:BriefWatch,keys:string[],now:number){
+  if(!Array.isArray(keys)||keys.length>5000||keys.some(k=>typeof k!=='string'||!/^[0-9a-f]{64}$/.test(k)))
+    throw Error('정답표 식별값을 확인하세요. 운영 대조는 최대 5,000건입니다.');
+  const data=read(file,now);
+  const first=data.scans[0]?.at;
+  const last=data.scans.at(-1)?.at;
+  const ok=data.scans.filter(r=>!r.error);
+  const found=keys.map(k=>data.articles[k]??null);
+  return {now,first,last,profile:w.id,name:w.criteria.name,auto:w.auto,input:w.input,found,
+    completed:ok.map(r=>r.at),total:Object.keys(data.articles).length,successes:ok.length,partial:ok.filter(r=>r.partial).length,
+    errors:data.scans.length-ok.length,invalid:ok.reduce((n,r)=>n+r.invalid,0),truncated:!!data.truncated,
+    activeSince:w.desk?.schedule.enabled&&w.auto?w.desk.since:undefined,
+    slots:deliverySlots(w,now)};
+}
+export type EvidenceResult=ReturnType<typeof lookupEvidence>;

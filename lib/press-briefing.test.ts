@@ -170,3 +170,14 @@ test('daily brief contains only two consecutive approved editions and closes aga
   const open=briefCommand(w,{...identity(board.selected!),op:'revise'},evening.due+1);
   assert.equal(open.daily,undefined);
 });
+
+test('an explicitly queued two-minute lead changes only dispatch time, never the delivery deadline',()=>{
+  const {w,approved}=approvedProfile();
+  const b=briefCommand(w,{...identity(approved),...queue,early:true},prepare+2,target).selected!;
+  assert.equal(b.issue.due,due);
+  assert.equal(b.dispatchAt,due-120000);
+  assert.equal(prepareDelivery(w,b,due-120001),undefined);
+  assert.equal(prepareDelivery(w,b,due-120000)?.payload.issue.due,due);
+  finishDelivery(b,true,due-5000);
+  assert.equal(b.status,'sent');
+});
