@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { briefCommand, briefEntries, correctionResult, firstReceipt, issueKey, issueRows, type Board, type Brief, type BriefWatch, type Edit, type Suggestion } from '@/lib/press-briefing';
 import { defaultSchedule, issueFor, latestPrepared, nextIssue, type Issue, type Schedule } from '@/lib/press-schedule';
+import { pressRowLimit } from '@/lib/press-limits';
 import { koreanHolidays2027 } from '@/lib/agency-presets';
 import { kst } from '@/lib/foreign-monitor';
 import { semanticInput, type Watch } from '@/lib/press-match';
@@ -266,7 +267,7 @@ export function PressBriefings({watch,demo,local,send,pending}:Props) {
             {b.partial&&<p className="pb-warn">일부 자료입니다. 수집 누락, 최근 조회 시각과 보관 한도를 확인하세요.</p>}
             {editor&&<>
               <div className="fm-line">
-                <p className="fm-dim">생성 당시의 후보를 최대 50건까지 담습니다. 다시 모으면 기존 편집 내용이 초기화됩니다.</p>
+                <p className="fm-dim">보관 중인 후보를 최대 {pressRowLimit}건까지 담습니다. 자동 요약은 포함된 기사부터 시작합니다. 다시 모으면 기존 편집 내용이 초기화됩니다.</p>
                 <button onClick={()=>{if(window.confirm('이 초안의 편집 내용을 지우고 같은 기간의 후보를 다시 모을까요?'))void run({op:'rebuild'});}}>후보 다시 모으기</button>
               </div>
               {b.rows.length===0?<p>이 기간에 보관된 후보가 없습니다. 수집 상태와 기간을 확인하세요.</p>:<>
@@ -283,7 +284,7 @@ export function PressBriefings({watch,demo,local,send,pending}:Props) {
                   const v=b.edits[i];
                   return <article key={b.created+r.article.url}>
                     <div className="fm-line">
-                      <b>{i+1}. {r.article.source}</b><span>{kst(Date.parse(r.article.publicationDatetime))}</span>
+                      <b>{i+1}. {r.article.source}</b>{r.match.kind==='review'&&<span>검토 후보</span>}<span>{kst(Date.parse(r.article.publicationDatetime))}</span>
                       <label className="fm-check"><input type="checkbox" checked={v.include} onChange={e=>edit(i,{include:e.target.checked})}/>포함</label>
                       <label className="fm-check"><input type="checkbox" checked={v.urgent} disabled={!v.include} onChange={e=>edit(i,{urgent:e.target.checked})}/>긴급</label>
                     </div>

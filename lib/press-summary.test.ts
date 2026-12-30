@@ -69,3 +69,18 @@ test('overview uses included editorial text only and daily print keeps both edit
   assert.equal(report?.items.length,daily.entries.length);
   assert.equal(report?.overview,daily.overview);
 });
+
+test('automatic summaries leave unchecked review rows for on-demand processing',async()=>{
+  const {b}=issue();
+  b.edits.forEach((e,i)=>e.include=i===0);
+  const processed:number[]=[];
+  const store=(i:number)=>{processed.push(i);return true;};
+  const generate=async()=>output('지역 관련 보도입니다.');
+  assert.ok(b.rows.length>1);
+  assert.equal(startSummary('automatic',b,{includedOnly:true},store,generate),true);
+  while(summarizing('automatic',b))await new Promise(resolve=>setTimeout(resolve,5));
+  assert.deepEqual(processed,[0]);
+  assert.equal(startSummary('automatic',b,{index:1},store,generate),true);
+  while(summarizing('automatic',b))await new Promise(resolve=>setTimeout(resolve,5));
+  assert.deepEqual(processed,[0,1]);
+});

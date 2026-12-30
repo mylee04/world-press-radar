@@ -1,3 +1,4 @@
+import { pressRowLimit } from './press-limits';
 import { isKorea, missingFields, readEntry, type Entry } from './foreign-monitor';
 import { lastChoice, selectedRow, type Screened, type Watch } from './press-match';
 import { defaultSchedule, issueFor, latestPrepared, parseSchedule, type Issue, type Schedule } from './press-schedule';
@@ -32,7 +33,7 @@ export type Board = Pick<Desk,'schedule'|'revision'> & {
 };
 export const issueKey = (i:Issue) => i.day+' '+i.edition;
 const week=7*86400000;
-const maxItems=50;
+
 
 // Legacy deliveries predate the structured receipt. Never treat a retry or a
 // correction as the initial delivery once the original has been recorded.
@@ -76,14 +77,14 @@ function capture(w:BriefWatch,issue:Issue,now:number,prior?:Brief) {
   const d=deskFor(w);
   const key=issueKey(issue);
   const candidates=issueRows(w,issue);
-  const rows=candidates.slice(0,maxItems).map(r=>({
+  const rows=candidates.slice(0,pressRowLimit).map(r=>({
     ...r,article:{...r.article,snippet:''},
     decisions:r.decisions.slice(-1).map(v=>({...v,reason:'',reviewer:''})),
   }));
   const edits=rows.map(r=>({include:selectedRow(r)||r.match.kind==='candidate',urgent:lastChoice(r)==='priority',summary:''}));
   const b:Brief={key,issue,version:prior?.version??0,created:now,
     partial:!!(w.error || w.trimmed || !w.scan || w.scan.partial || Date.parse(w.scan.at)<issue.end ||
-      candidates.length>maxItems || issue.start<now-week),
+      candidates.length>pressRowLimit || issue.start<now-week),
     original:prior?.original,deliveries:prior?.deliveries,corrections:prior?.corrections,
     rows,edits,status:'draft',reviewer:'',basis:'',history:prior?.history??[]};
   record(b,now,prior?'후보 다시 수집':'초안 생성');

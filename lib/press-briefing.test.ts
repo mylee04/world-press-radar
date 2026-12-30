@@ -232,3 +232,19 @@ test('each correction requires review, consent and the original target, and keep
   assert.equal(firstReceipt(resent),due-30);
   assert.equal(deliverySlots(w,next+600001).at(-1)?.received,due-30);
 });
+
+test('a full profile reaches the editor, including review rows beyond the first 50', async()=>{
+  const {pressRequestBytes}=await import('./press-limits');
+  const w=profile(Array.from({length:200},(_,i)=>row(String(i),prepare-i-1,i<37?'candidate':'review')));
+  const b=captureDue(w,prepare,prepare)!;
+  assert.equal(b.rows.length,200);
+  assert.equal(b.partial,false);
+  assert.equal(b.edits.filter(e=>e.include).length,37);
+  assert.equal(b.rows.at(-1)?.article.url,'https://example.org/199');
+  const edits=b.edits.map((edit,i)=>({...edit,include:i===199,summary:'가'.repeat(800)}));
+  const request={...approval(b),edits,overview:'나'.repeat(3000)};
+  assert.ok(Buffer.byteLength(JSON.stringify(request))<pressRequestBytes);
+  const saved=briefCommand(w,request,prepare+1).selected!;
+  assert.equal(briefEntries(saved).length,1);
+  assert.equal(saved.edits[199].include,true);
+});

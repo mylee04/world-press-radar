@@ -1,3 +1,4 @@
+import { pressRequestBytes, pressRowLimit } from './press-limits';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -25,7 +26,7 @@ type Policy = {
 };
 const delay=15*60_000;
 const retention=7*86400000;
-const maxRows=200;
+
 const watchers=new Map<string,Promise<void>>();
 const analyzing=new Set<string>();
 const folder=()=>resolve(process.env.WPR_STATE_DIR || '.wpr-state','press-monitor');
@@ -134,7 +135,7 @@ export function retainRows(fresh:Screened[],prior:Screened[],reviewed=new Set<st
     sampling[(Math.floor(Date.now()/delay)+i)%sampling.length]) : [];
   const old=prior.filter(r=>!fixed.has(r.article.url)&&!latest.has(r.article.url)&&r.match.kind!=='exclude');
   const rows=[...decisions,...candidates,...old,...sample];
-  return { rows:rows.slice(0,maxRows), trimmed:rows.length>maxRows };
+  return { rows:rows.slice(0,pressRowLimit), trimmed:rows.length>pressRowLimit };
 }
 async function run(p:Policy,w:Watch) {
   const at=new Date().toISOString();
@@ -180,7 +181,7 @@ async function run(p:Policy,w:Watch) {
     const draft=captureDue(current,Date.parse(at),Date.now());
     current.scan.fresh=measure(p,current,fresh);
     save(p,all);
-    if(draft) suggest(p,current.id,draft);
+    if(draft) suggest(p,current.id,draft,{includedOnly:true});
   } catch {
     const all=load(p);
     const current=all.find(other=>other.id===w.id);
@@ -323,7 +324,7 @@ async function readCommand(req:IncomingMessage){
   let size=0;
   for await(const part of req) {
     size+=part.length;
-    if(size>450000) throw new BadRequest('요청이 너무 큽니다.');
+    if(size>pressRequestBytes) throw new BadRequest('요청이 너무 큽니다.');
     parts.push(part);
   }
   try {
@@ -397,7 +398,7 @@ export async function pressRequest(req:IncomingMessage,p:Policy,url:URL) {
         }
       }catch(e){throw new BadRequest((e as Error).message);}
       if(op!=='open') save(p,all);
-      if(body.selected && (op==='create'||op==='rebuild')) suggest(p,current.id,body.selected);
+      if(body.selected && (op==='create'||op==='rebuild')) suggest(p,current.id,body.selected,{includedOnly:true});
       body.generating=!!body.selected && summarizing(current.id,body.selected);
       body.summaryAvailable=canSummarize();
       return {status:200,body};

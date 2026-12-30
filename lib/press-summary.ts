@@ -36,7 +36,7 @@ export function checkedDraft(raw:string,title:string,text?:string):Suggestion {
     throw Error('자동 검증을 통과하지 못했습니다.');
   return {summary:value,model:data.model,source:text?'text':'title'};
 }
-export type SummaryRequest={index?:number;text?:string};
+export type SummaryRequest={index?:number;text?:string;includedOnly?:boolean};
 export function parseSummaryRequest(b:Brief,q:Record<string,unknown>):SummaryRequest {
   if(b.status!=='draft'||b.created!==q.created || b.version!==q.version)
     throw Error('초안이 변경되었습니다. 저장 후 다시 열어 주세요.');
@@ -61,7 +61,7 @@ export function startSummary(id:string,b:Brief,request:SummaryRequest,
   const key=jobKey(id,b);
   if(running.has(key)||b.status!=='draft')return false;
   const indexes=request.index===undefined ?
-    b.rows.map((_,i)=>i).filter(i=>semanticInput(b.rows[i].article)&&!b.edits[i].summary&&!b.suggestions?.[i]?.summary) : [request.index];
+    b.rows.map((_,i)=>i).filter(i=>(!request.includedOnly||b.edits[i].include)&&semanticInput(b.rows[i].article)&&!b.edits[i].summary&&!b.suggestions?.[i]?.summary) : [request.index];
   if(!indexes.length)return false;
   running.add(key);
   const work=async()=>{
