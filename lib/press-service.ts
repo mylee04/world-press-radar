@@ -342,7 +342,7 @@ export async function pressRequest(req:IncomingMessage,p:Policy,url:URL) {
       const command=await readCommand(req);
       const watch=watches.find(w=>w.id===command.id);
       if(!watch||command.action!=='quality')throw new BadRequest('검증할 프로필을 다시 선택하세요.');
-      try{return {status:200,body:lookupEvidence(evidencePath(p,watch),watch,command.keys,Date.now())};}
+      try{return {status:200,body:lookupEvidence(evidencePath(p,watch),watch,command.keys,Date.now(),command.cadenceDay)};}
       catch{throw new BadRequest('수집 기록 또는 정답표 식별값을 확인하세요. 운영 대조는 최대 5,000건입니다.');}
     }
     if(req.method==='GET' && scope==='risk')return riskRequest(p,{op:'open'});

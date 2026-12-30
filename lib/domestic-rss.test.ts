@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { collectDomesticRss, domesticFeedCount, domesticWindow } from './domestic-rss';
+import { domesticPublishers } from './domestic-publishers';
 
 const ago = (min:number) => new Date(Date.now() - min*60000).toISOString();
 const rss = (rows:string) => '<?xml version="1.0"?><rss><channel>'+rows+'</channel></rss>';
@@ -107,6 +108,41 @@ test('a single transient failure is retried once without retrying blocked feeds'
   assert.equal(blocked,1);
   const entry=feeds.find(f=>f.source==='경기신문');
   assert.ok(entry?.checkedAt&&entry.newestAt&&entry.count===1);
+});
+
+test('ten simultaneous connection failures each get one retry in bounded batches',async()=>{
+  const names=['원주신문','원주투데이','굿모닝충청','금강일보','뉴스밴드','뉴스티앤티','대전뉴스','대전시티저널','대전일보','대전투데이'];
+  const targets=new Map(domesticPublishers.filter(f=>names.includes(f.source)).map(f=>[f.url,f.source]));
+  const calls=new Map<string,number>();
+  const {feeds}=await simulate(url=>{
+    const source=targets.get(url.href);
+    if(!source)return new Response(rss(''));
+    const n=(calls.get(source)??0)+1;
+    calls.set(source,n);
+    if(n===1||source==='원주신문')throw Error('connection lost');
+    return new Response(rss(story(url.origin+'/story',ago(2))));
+  });
+  assert.equal(feeds.filter(f=>f.retried).length,10);
+  for(const name of names){
+    assert.equal(calls.get(name),2);
+    const feed=feeds.find(f=>f.source===name);
+    assert.equal(feed?.retried,true);
+    assert.equal(feed?.status,name==='원주신문'?'error':'ok');
+  }
+});
+
+test('an outage larger than two batches skips retries',async()=>{
+  const failures=new Set<string>();
+  let retries=0;
+  const {feeds}=await simulate(url=>{
+    if(failures.has(url.href))retries++;
+    else if(failures.size>=13)return new Response(rss(''));
+    failures.add(url.href);
+    throw Error('offline');
+  });
+  assert.equal(retries,0);
+  assert.equal(feeds.filter(f=>f.status==='error').length,13);
+  assert.ok(!feeds.some(f=>f.retried));
 });
 
 test('only JTBC accepts unprefixed metadata scoped to the news element',async()=>{

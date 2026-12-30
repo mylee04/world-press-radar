@@ -232,3 +232,37 @@ test('verified HTTP feed IDs resolve from HTTPS references without losing the or
     assert.notEqual(webKey('def',https),existing);
   }
 });
+
+test('daily cadence replay uses actual appearances, breaks gaps and keeps the original classification',()=>{
+  const dir=mkdtempSync(join(tmpdir(),'press-cadence-'));
+  const file=join(dir,'sample.observations'),w=watch();
+  const due=start+7*3600000,interval=900000;
+  w.desk={schedule:{enabled:true,morning:'07:00',evening:'18:00',lead:30,weekdays:true,daily:true},
+    since:start-day,revision:1,reports:[]};
+  const published=due-98*interval;
+  try{
+    for(let n=1;n<=98;n++){
+      const at=due-(98-n)*interval;
+      const rows=[article(1,n===1?'exclude':'candidate',published)];
+      if([1,3].includes(n))rows.push(article(2,'review',published));
+      if(n===50)rows.push(article(3,'candidate',published));
+      if(n===74)rows.push(article(4,'candidate',published));
+      if(n===98)rows.push(article(5,'candidate',due-1800000));
+      w.scan={at:new Date(at).toISOString(),model:'fixture',input:rows.length,matched:0,excluded:0,partial:n===14,
+        feeds:[{source,country:'KR',status:n===14?'timeout':'ok',retried:n===2||n===14,count:rows.length}]};
+      observe(file,w,n===4?null:rows,at);
+    }
+    const keys=[1,2,3,4,5].map(n=>webKey(w.id,url(n)));
+    const ev=lookupEvidence(file,w,keys,due+1,'2026-12-30');
+    assert.equal(ev.found[0]?.choice,'exclude');
+    assert.equal(ev.cadence?.errors,1);
+    assert.equal(ev.cadence?.incomplete,false);
+    assert.deepEqual(ev.cadence?.sources,[{source,counts:[4,3,3,3,2],retried:2,failed:1,recovered:1,gap:0}]);
+    assert.deepEqual(ev.cadence?.matches[1],[true,false,false,false,false]);
+    assert.deepEqual(ev.cadence?.matches[4],[false,false,false,false,false]);
+    assert.doesNotMatch(JSON.stringify(ev),/spans|private-|example\.org/);
+    assert.doesNotMatch(readFileSync(file,'utf8'),/private-|example\.org/);
+    assert.equal(lookupEvidence(file,w,keys,due+2).cadence,undefined);
+    assert.equal(lookupEvidence(file,w,keys,due+8*day,'2026-12-30').cadence,undefined);
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});

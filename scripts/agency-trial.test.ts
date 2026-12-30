@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {audit,references,trialDays} from './agency-trial';
+import {audit,cadenceTable,references,trialDays} from './agency-trial';
 import type {EvidenceResult} from '../lib/press-observation';
 import {defaultSchedule,issueFor} from '../lib/press-schedule';
 import {briefCommand, type BriefWatch} from '../lib/press-briefing';
@@ -54,4 +54,14 @@ test('an absent sample or a scan after the deadline alone cannot establish a sco
   assert.equal(late.rows.length,refs.length);
   const wrong=audit('gunpo',day,refs,{...board,selected:undefined},evidence);
   assert.equal(wrong.summary.draft,'미확인');
+});
+
+test('per-publisher export separates independent positives and rejects the wrong deadline',()=>{
+  const cadence={start:slot.start,end:slot.end,due:slot.due,incomplete:true,step:[1,2],attempts:2,errors:0,
+    sources:[{source:'신아일보',retried:1,failed:0,recovered:1,gap:0,counts:[2,1]}],
+    matches:[[false,false],[true,false],[true,true]]};
+  const out=cadenceTable('gunpo',day,refs,{...evidence,cadence})!;
+  assert.equal(out.trim().split('\n').length,37);
+  assert.match(out,/"일부 구간","신아일보","2","0","1","1","0","0","2","1","1","1","0"/);
+  assert.equal(cadenceTable('gunpo',day,refs,{...evidence,cadence:{...cadence,due:slot.due+1}}),undefined);
 });

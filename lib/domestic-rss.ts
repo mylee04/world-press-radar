@@ -10,7 +10,8 @@ const maxAge = 72 * 60 * 60 * 1000;
 const maxBytes = 2 * 1024 * 1024;
 const minimum=50;
 const maximum=150;
-type Result = {items: Article[]; status: string; remaining?:string[]};
+const parallelism=6;
+type Result = {items: Article[]; status: string; remaining?:string[]; retried?:boolean};
 type Marker = {source:string;newestAt?:string|null;cursor?:string};
 const unavailable = (status: string): Result => ({items: [], status});
 
@@ -166,13 +167,17 @@ export async function fetchDomesticFeeds() {
       checked[n] = new Date().toISOString();
     }
   }
-  await Promise.all(Array.from({length: 6}, worker));
-  // Retry isolated connection failures once. Skip a second wave in a wider outage.
+  await Promise.all(Array.from({length:parallelism}, worker));
+  // Allow two batches of transient failures. Avoid amplifying a wider outage.
   const retry = results.flatMap(({status},n) => status==='timeout'||status==='error' ? [n] : []);
-  if (retry.length<=6) await Promise.all(retry.map(async n=>{
-    results[n]=await readFeed(feeds[n]);
-    checked[n]=new Date().toISOString();
-  }));
+  if(retry.length<=2*parallelism){
+    for(let i=0;i<retry.length;i+=parallelism){
+      await Promise.all(retry.slice(i,i+parallelism).map(async n=>{
+        results[n]={...await readFeed(feeds[n]),retried:true};
+        checked[n]=new Date().toISOString();
+      }));
+    }
+  }
   return feeds.map(({source},n)=>({source,checkedAt:checked[n],...results[n]}));
 }
 
@@ -181,7 +186,7 @@ export async function fetchDomesticFeeds() {
 export function domesticWindow(results:Awaited<ReturnType<typeof fetchDomesticFeeds>>,prior:Marker[]=[]){
   const previous=new Map(prior.map(f=>[f.source,f.cursor||f.newestAt]));
   const items:Article[]=[];
-  const feeds=results.map(({source,status,checkedAt,items:available,remaining=[]})=>{
+  const feeds=results.map(({source,status,checkedAt,items:available,remaining=[],retried})=>{
     const last=previous.get(source);
     const newestAt=available[0]?.publicationDatetime??null;
     const cursor=newestAt&&(!last||newestAt>last)?newestAt:last??undefined;
@@ -192,7 +197,7 @@ export function domesticWindow(results:Awaited<ReturnType<typeof fetchDomesticFe
     const overflow=last?remaining.filter(t=>t>=last).length:0;
     const oldest=remaining.at(-1)??available.at(-1)?.publicationDatetime;
     const gap=!!(last&&oldest&&oldest>last);
-    return {source,country:'KR',status,count:rows.length,checkedAt,newestAt,cursor,overflow,gap};
+    return {source,country:'KR',status,count:rows.length,checkedAt,newestAt,cursor,overflow,gap,...(retried?{retried}: {})};
   });
   return {items,feeds};
 }

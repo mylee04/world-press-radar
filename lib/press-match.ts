@@ -39,7 +39,7 @@ export type Screened = {
 export type Scan = {
   at: string; model: string; input: number; matched: number; excluded: number; partial: boolean;
   fresh?:number;
-  feeds: {source:string;country:string;status:string;count:number;checkedAt?:string;newestAt?:string|null;cursor?:string;overflow?:number;gap?:boolean}[];
+  feeds: {source:string;country:string;status:string;count:number;retried?:boolean;checkedAt?:string;newestAt?:string|null;cursor?:string;overflow?:number;gap?:boolean}[];
 };
 export type Watch = {
   id: string; criteria: Criteria; auto: boolean; input: 'rss'|'news'|'kr'|'kr-news'; revision: number;

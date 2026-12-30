@@ -82,6 +82,26 @@ export function audit(id:AgencyId,day:string,refs:ReferenceRow[],board:Board,ev:
     notes},rows,report};
 }
 
+export function cadenceTable(id:AgencyId,day:string,refs:ReferenceRow[],ev:EvidenceResult){
+  const data=ev.cadence;
+  const slot=issue(id,day);
+  if(!data||data.start!==slot.start||data.end!==slot.end||data.due!==slot.due)return;
+  const spec=agencies[id];
+  const required=[...spec.print,...spec.web,...spec.broadcast];
+  const columns=data.step.map(n=>n===1?'관측 전체':n+'회마다');
+  const lines:(string|number)[][]=[['기관','조간','기록 범위','매체','모니터링 횟수','조회 전체 실패','매체 재시도','재시도 회복','매체 조회 실패','목록 단절 또는 한도 초과',
+    ...columns.map(v=>'웹 기사 · '+v),'관련 정답',...columns.map(v=>'관련 기사 · '+v)]];
+  for(const source of required){
+    const result=data.sources.find(r=>r.source===source);
+    const relevant=refs.flatMap((r,i)=>r.source===source&&r.relevant?[i]:[]);
+    const matches=data.step.map((_,j)=>relevant.filter(i=>data.matches[i][j]&&ev.found[i]?.source===source).length);
+    lines.push([spec.name,day,data.incomplete?'일부 구간':'관측 구간',source,data.attempts,data.errors,
+      result?.retried??'',result?.recovered??'',result?.failed??'',result?.gap??'',
+      ...(result?.counts??columns.map(()=>'')),relevant.length,...(relevant.length&&result?matches:columns.map(()=>''))]);
+  }
+  return table(lines);
+}
+
 type Summary=ReturnType<typeof audit>['summary'];
 const table=(lines:(string|number)[][])=>'\uFEFF'+lines.map(r=>r.map(s=>csvCell(String(s))).join(',')).join('\r\n')+'\r\n';
 function progress(root:string,now:number){
@@ -138,11 +158,14 @@ async function run(){
       if(matches.length!==1)throw Error('시범 프로필을 확인하세요.');
       const profile=matches[0].id;
       const board=await readApi<Board>('kr',{action:'brief',op:'open',id:profile,key:issueKey(issue(id,day))});
-      const ev=await readApi<EvidenceResult>('quality',{action:'quality',id:profile,keys:refs.map(r=>webKey(profile,r.id))});
+      const ev=await readApi<EvidenceResult>('quality',{action:'quality',id:profile,cadenceDay:day,keys:refs.map(r=>webKey(profile,r.id))});
       const {summary,rows,report}=audit(id,day,refs,board,ev);
       const tmp=dir+'.'+process.pid+'.tmp';
       mkdirSync(tmp,{recursive:true,mode:0o700});
       const write=(name:string,data:string)=>writeFileSync(resolve(tmp,name),data,{mode:0o600,flag:'wx'});
+      const cadence=cadenceTable(id,day,refs,ev);
+      if(cadence)write('cadence.csv',cadence);
+      if(!cadence||ev.cadence?.incomplete)summary.notes.push('수집 간격 비교 자료가 없거나 일부 구간에만 있습니다.');
       if(report){
         write('observed.csv',batchCsv(report,'observed'));
         write('receipts.csv',batchCsv(report,'receipts'));
