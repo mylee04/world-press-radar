@@ -20,7 +20,9 @@ function DomesticReport(props: ReportOptions) {
       .kr-report h2 {font-size: clamp(22px,3vw,29px); line-height: 1.3; padding-bottom: 7px}
       .kr-report .kr-report-summary {border-block: 1px solid #c4dcd6; color: #005951; padding: 12px 0; white-space: pre-wrap}
       .kr-report .kr-report-scope {color: #006960}
-      .kr-report article h3 {font-size: 16px; margin: 0}
+      .kr-report h3 {font-size: 16px; margin: 0}
+      .kr-report .kr-overview h3 {color:#005951; break-after:avoid}
+      .kr-report .kr-overview p {margin-top:6px; white-space:pre-wrap; line-height:1.75; overflow-wrap:anywhere}
       .kr-report article h3[data-urgent=true] {color:#973a1a}
       .kr-report article a {overflow-wrap:anywhere; word-break:break-all}
       .kr-report article > p:not(.fm-dim) {line-height:1.75}
@@ -28,7 +30,7 @@ function DomesticReport(props: ReportOptions) {
         body:has(.kr-report) .article-storage-notice {display:none !important}
         .kr-report h2 {font-size: 18pt}
         .fm .kr-report {font-size: 11pt; border-radius: 0; border-top: 0}
-        .fm .kr-report article h3 {font-size: 12pt}
+        .fm .kr-report h3 {font-size: 12pt}
         .fm .kr-report article a,.fm .kr-report .fm-dim {font-size: 9pt}
         .kr-report .kr-report-summary {display: block; margin: 14px 0}
         .kr-report .kr-report-scope {padding: 8px 0; border-top: 3px solid #006960}
@@ -46,6 +48,10 @@ function DomesticReport(props: ReportOptions) {
       <div className="fm-line"><span>{report.period}</span><span>{report.created}</span></div>
     </header>
     <strong className="kr-report-summary">{report.totals}</strong>
+    {report.overview && <section className="kr-overview">
+      <h3>주요 동향</h3>
+      <p>{report.overview}</p>
+    </section>}
     {report.items.map((item, i) => <article key={i}>
       <div className="fm-line"><h3 data-urgent={item.urgent}>{item.heading}</h3><span>{item.detail}</span></div>
       <p>{item.summary}</p>

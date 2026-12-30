@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { ForeignReport } from '../components/foreign-report';
 import { readEntry, type Entry } from './foreign-monitor';
 import { defaultSchedule, issueFor } from './press-schedule';
 import { domesticHwpx, domesticReport, type ReportOptions } from './domestic-report';
@@ -79,4 +82,27 @@ test('approved scheduled issue exports the actual weekend interval, deadline and
   assert.match(archive,/마감 2026-12-28 07:30 KST/);
   assert.match(archive,/승인 2026-12-28 07:05 KST/);
   assert.doesNotMatch(archive,/예시신문 (?:prior|next|revoked)/);
+});
+
+test('approved Korean overview is optional, escaped and printed above individual summaries', () => {
+  const briefing = {...options, overview:'  교통 <대책> & 안전\r\n주민 의견을 확인했다.  '};
+  const report = domesticReport(briefing)!;
+  assert.equal(report.overview, '교통 <대책> & 안전\n주민 의견을 확인했다.');
+  const html = renderToStaticMarkup(createElement(ForeignReport,{...briefing,domestic:true}));
+  for (const output of [html, new TextDecoder().decode(domesticHwpx(report))]) {
+    assert.match(output,/주요 동향/);
+    assert.match(output,/교통 &lt;대책&gt; &amp; 안전/);
+    assert.ok(output.indexOf('주민 의견을 확인했다.') > output.indexOf('주요 동향'));
+    assert.ok(output.indexOf('예시신문 A') > output.indexOf('주민 의견을 확인했다.'));
+  }
+  const blank = domesticReport({...options,overview:'  \n '})!;
+  assert.doesNotMatch(new TextDecoder().decode(domesticHwpx(blank)),/주요 동향/);
+  const without = renderToStaticMarkup(createElement(ForeignReport,{...options,domestic:true}));
+  assert.doesNotMatch(without,/주요 동향/);
+  const unapproved = fixture('draft','30T02:00');
+  unapproved.review.approvedAt = '';
+  const noRows = {...briefing,entries:[unapproved]};
+  assert.equal(domesticReport(noRows),null);
+  const blocked = renderToStaticMarkup(createElement(ForeignReport,{...noRows,domestic:true}));
+  assert.doesNotMatch(blocked,/주민 의견|주요 동향|한글 문서 저장/);
 });

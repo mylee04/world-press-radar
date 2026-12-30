@@ -1,0 +1,35 @@
+.fm .pt-panel {padding: 14px 18px; margin: 12px 0; border: 1px solid var(--line); border-radius: 14px; background: white}
+.pt-panel > summary {font-size: 16px; color: var(--navy)}
+.pt-panel > summary span,.pt-panel .pt-name span {display: inline-block; margin-left: 8px; font-size: 13px; font-weight: 500; color: var(--teal)}
+.pt-panel .pt-controls,.pt-panel .pt-axis {display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--muted)}
+.pt-panel .pt-controls {flex-wrap: wrap; margin-top: 14px}
+.pt-panel .pt-plot {margin: 12px 0 6px}
+.pt-panel .pt-bars {display: flex; gap: 2px; margin-bottom: 6px}
+.fm .pt-panel .pt-bars button {border-radius: 4px; border: none; padding: 4px 2px; height: 62px; flex: 1; display: flex; align-items: flex-end; background: var(--shade)}
+.fm .pt-panel .pt-bars button.pt-missing {background: repeating-linear-gradient(135deg,#f5f8f8 0 4px,#dfe7e6 4px 6px)}
+.fm .pt-panel .pt-bars button[aria-pressed=true] {box-shadow: inset 0 0 0 2px var(--navy)}
+.pt-panel .pt-bars span {display: block; width: 100%; border-radius: 2px; background: var(--teal)}
+.pt-panel .pt-partial span {background: #b65526}
+.pt-panel .pt-axis strong {color: var(--navy); text-align: center}
+.pt-panel .pt-axis span {white-space: nowrap}
+.pt-panel table {width: 100%; margin: 14px 0 10px; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 14px}
+.pt-panel td,.pt-panel th {padding: 8px 6px; text-align: right; border-bottom: 1px solid var(--line)}
+.pt-panel th:first-child {text-align: left}
+.pt-panel thead th,.pt-panel small {color: var(--muted); font-size: 12px}
+.pt-panel small {display: block; font-weight: 400}
+.pt-panel .pt-name th {background: var(--shade); padding-inline: 10px}
+.pt-panel .pt-how,.fm .pt-panel .pt-key,.fm .pt-panel .pt-note {font-size: 13px; color: var(--muted); margin-top: 8px}
+.fm .pt-panel .pt-note {color: var(--warn)}
+@media (max-width: 740px) {
+ .fm .pt-panel {padding: 12px}
+ .pt-panel > summary span {display: block; margin: 4px 0 0 16px}
+ .pt-panel table,.pt-panel tbody,.pt-panel .pt-name,.pt-panel .pt-name th {display: block}
+ .pt-panel thead {position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden}
+ .pt-panel tr:not(.pt-name) {display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); border-bottom: 1px solid var(--line)}
+ .pt-panel tbody td,.pt-panel tbody th {text-align: left; padding: 6px 3px; border: none}
+ .pt-panel tr:not(.pt-name) th {grid-column: 1/-1; display: flex; gap: 8px; align-items: center}
+ .pt-panel td::before {display: block; content: attr(data-label); color: var(--muted); font-size: 12px}
+ .pt-panel .pt-axis {font-size: 11px}
+ .pt-panel .pt-bars {gap: 1px}
+ .fm .pt-panel .pt-bars button {padding-inline: 1px}
+}

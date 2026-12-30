@@ -154,3 +154,19 @@ test('only approved item fields are delivered once, with stable idempotency on c
   assert.equal(prepareDelivery(w,retry,due+7),undefined);
   assert.throws(()=>briefCommand(w,{...identity(retry),...queue},due+8,target));
 });
+
+test('daily brief contains only two consecutive approved editions and closes again on revision',()=>{
+  const evening=issueFor(schedule,morning.day,'석간');
+  const w=profile([row('a'),row('b',evening.start+60000)]);
+  const am=captureDue(w,prepare,prepare)!;
+  assert.equal(briefCommand(w,{...approval(am),overview:'조간 소식'},due).daily,undefined);
+  w.scan!.at=iso(evening.end);
+  const pm=captureDue(w,evening.end,evening.end)!;
+  assert.equal(briefCommand(w,{op:'open'},evening.end).daily,undefined);
+  const board=briefCommand(w,{...approval(pm),overview:'석간 소식'},evening.due);
+  assert.equal(board.daily?.entries.length,2);
+  assert.equal(board.daily?.overview,'조간\n조간 소식\n\n석간\n석간 소식');
+  assert.equal(board.daily?.issue.start,am.issue.start);
+  const open=briefCommand(w,{...identity(board.selected!),op:'revise'},evening.due+1);
+  assert.equal(open.daily,undefined);
+});

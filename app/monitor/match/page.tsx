@@ -5,6 +5,8 @@ import '../evaluation.css';
 import './match.css';
 import './insights.css';
 import './briefings.css';
+import './alerts.css';
+import './trends.css';
 
 export const metadata = {title:'기관별 기사 선별 | World Press Radar'};
 

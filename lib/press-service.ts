@@ -7,11 +7,14 @@ import { isDomesticInput } from './domestic-profile';
 import { collectForeignRss } from './foreign-rss';
 import { isKorea, readEntry, type Article } from './foreign-monitor';
 import { readNewsArticlesForApi } from './news-api-store';
-import { briefCommand, captureDue, dueIssue, finishDelivery, prepareDelivery, pruneBriefs, type BriefWatch } from './press-briefing';
+import { briefCommand, captureDue, dueIssue, finishDelivery, prepareDelivery, pruneBriefs, type BriefWatch, type Brief, type Board } from './press-briefing';
 import { deliverBrief, deliveryTarget } from './press-delivery';
+import { canSummarize, parseSummaryRequest, startSummary, summarizing, type SummaryRequest } from './press-summary';
+import { pruneTrend, trendView, updateTrend, type TrendWatch } from './press-trends';
 import { embed } from './press-vectors';
 import { choices, parseCriteria, scoreRows, screeningTexts, type Choice, type Screened, type Watch } from './press-match';
 
+type StoredWatch = BriefWatch & TrendWatch;
 type Policy = {
   tokenHash:string; roles:Set<'read'|'admin'>; tenant:string|null; maxLimit:number;
   allowedCountries?:string[]; allowedSources?:string[]; allowedLanguages?:string[]; allowedSections?:string[];
@@ -36,13 +39,14 @@ function save(p:Policy, watches:Watch[]){
   writeFileSync(tmp,JSON.stringify(watches),{mode:0o600,flag:'wx'});
   renameSync(tmp,filename);
 }
-function load(p:Policy):BriefWatch[] {
-  let watches:BriefWatch[];
+function load(p:Policy):StoredWatch[] {
+  let watches:StoredWatch[];
   try { watches=JSON.parse(readFileSync(path(p),'utf8')); }
   catch(err){if ((err as NodeJS.ErrnoException).code==='ENOENT') return []; throw err;}
   let pruned=false;
   for(const w of watches){
     if(pruneBriefs(w,Date.now())) pruned=true;
+    if(pruneTrend(w,Date.now())) pruned=true;
     const before=w.rows.length;
     w.rows=w.rows.filter(row=>Date.parse(row.at)>=Date.now()-retention);
     if(w.rows.length!==before){w.trimmed=true; pruned=true;}
@@ -50,7 +54,7 @@ function load(p:Policy):BriefWatch[] {
   if(pruned) save(p,watches);
   return watches;
 }
-export function visibleWatches(all:BriefWatch[],scope:string|null) {
+export function visibleWatches(all:StoredWatch[],scope:string|null) {
   if(scope!=='kr' && scope!=='world') return all;
   return all.filter(w=>isDomesticInput(w.input)===(scope==='kr'));
 }
@@ -59,8 +63,9 @@ function view(p:Policy, id:string,scope:string|null){
   const selected=watches.find(w=>w.id===id) || watches[0];
   return {
     rss:rssAllowed(p),
+    trends:scope==='kr'?watches.map(w=>trendView(w,Date.now())):undefined,
     list:watches.map(w=>({id:w.id,name:w.criteria.name,auto:w.auto,input:w.input,running:watchers.has(w.id),error:w.error})),
-    watch:selected?{...selected,desk:undefined,running:watchers.has(selected.id)}:null,
+    watch:selected?{...selected,desk:undefined,trend:undefined,running:watchers.has(selected.id)}:null,
   };
 }
 let rssCache:{at:number; pending:ReturnType<typeof collectForeignRss>}|undefined;
@@ -130,27 +135,44 @@ async function run(p:Policy,w:Watch) {
     const all=load(p);
     const current=all.find(other=>other.id===w.id);
     if(!current) return;
-    const next=retainRows(fresh,current.rows);
+    const previous=current.rows;
+    const next=retainRows(fresh,previous);
     current.rows=next.rows;
     current.trimmed=next.trimmed||current.trimmed;
     current.scan={at,model,input:batch.length,matched,excluded:batch.length-matched,
       feeds:data.feeds,partial:data.partial||batch.length<data.items.length};
     current.lastAttempt=at;
     delete current.error;
-    captureDue(current,Date.parse(at),Date.now());
+    updateTrend(current,Date.now(),previous);
+    const draft=captureDue(current,Date.parse(at),Date.now());
     save(p,all);
+    if(draft) suggest(p,current.id,draft);
   } catch {
     const all=load(p);
     const current=all.find(other=>other.id===w.id);
     if(current){current.lastAttempt=at;current.error=message;save(p,all);}
   }
 }
+function suggest(p:Policy,id:string,b:Brief,request:SummaryRequest={}){
+  if(!canSummarize())return false;
+  return startSummary(id,b,request,(index,value)=>{
+    // Never replace an operator edit, recreate a deleted profile or attach a late result to a rebuilt issue.
+    const all=load(p);
+    const live=all.find(w=>w.id===id)?.desk?.reports.find(r=>r.key===b.key);
+    if(!live || live.created!==b.created || live.status!=='draft' ||
+      live.rows[index]?.article.url!==b.rows[index].article.url) return false;
+    const suggestions=live.suggestions??={};
+    suggestions[index]=value;
+    save(p,all);
+    return true;
+  });
+}
 function begin(p:Policy,w:Watch) {
   if(watchers.has(w.id)) return;
   const task=run(p,w).catch(()=>console.error('[press-monitor] failed to persist scan')).finally(()=>watchers.delete(w.id));
   watchers.set(w.id,task);
 }
-function dispatch(p:Policy,w:BriefWatch,all:BriefWatch[],now:number) {
+function dispatch(p:Policy,w:BriefWatch,all:StoredWatch[],now:number) {
   for(const b of w.desk?.reports??[]){
     // A crash or timeout leaves the outcome unknown. Never retry without explicit confirmation.
     if(b.status==='sending' && now-(b.history.at(-1)?.at??0)>120_000){
@@ -237,10 +259,21 @@ export async function pressRequest(req:IncomingMessage,p:Policy,url:URL) {
     if(q.action==='brief') {
       if(!current || scope!=='kr' || !isDomesticInput(current.input) || (current.input==='kr' && !rssAllowed(p)))
         throw new BadRequest('국내 프로필을 다시 선택하세요.');
-      let body;
-      try {body=briefCommand(current,q,Date.now(),deliveryTarget(current.id,p.tokenHash));}
-      catch(e){throw new BadRequest((e as Error).message);}
-      if(q.op!=='open') save(p,all);
+      let body:Board;
+      const manual=q.op==='summarize';
+      const op=manual?'open':q.op;
+      try {
+        body=briefCommand(current,{...q,op},Date.now(),deliveryTarget(current.id,p.tokenHash));
+        if(manual){
+          if(!body.selected || q.key!==body.selected.key) throw Error('초안을 먼저 선택하세요.');
+          const request=parseSummaryRequest(body.selected,q);
+          if(!suggest(p,current.id,body.selected,request)) throw Error('요약 중이거나 처리할 기사가 없습니다. 모델 상태를 확인하세요.');
+        }
+      }catch(e){throw new BadRequest((e as Error).message);}
+      if(op!=='open') save(p,all);
+      if(body.selected && (op==='create'||op==='rebuild')) suggest(p,current.id,body.selected);
+      body.generating=!!body.selected && summarizing(current.id,body.selected);
+      body.summaryAvailable=canSummarize();
       return {status:200,body};
     }
     let scan=false;
@@ -280,6 +313,7 @@ export async function pressRequest(req:IncomingMessage,p:Policy,url:URL) {
           typeof q.reason!=='string'||q.reason.length>300||row.decisions.length>=20)
           throw new BadRequest('검수자와 판정 내용을 확인하세요. 건당 기록 한도는 20회입니다.');
         row.decisions.push({choice:q.choice as Choice,reviewer:q.reviewer.trim(),reason:q.reason.trim(),at:new Date().toISOString()});
+        updateTrend(current,Date.now());
       }else throw new BadRequest('지원하지 않는 요청입니다.');
     }
     if(q.action!=='run') save(p,all);

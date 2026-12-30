@@ -25,3 +25,11 @@
   .pb .pb-issue {padding:10px}
   .pb input[type=date] {max-width:100%; min-width:0}
 }
+.fm .pb .ps-suggestion {padding:12px; background:#fff; border:1px solid #c6deda; border-radius:9px}
+.pb .ps-suggestion .fm-line {color:var(--teal)}
+.pb .ps-suggestion button {margin-left:auto; min-height:30px; padding:5px 9px; font-size:13px}
+.pb .ps-suggestion p {margin-top:6px; line-height:1.7}
+.pb .ps-input > :not(summary) {margin:8px 0 0}
+.pb .ps-overview {border-top:2px solid var(--teal); padding-top:12px; display:grid; gap:8px}
+.pb .ps-overview textarea {line-height:1.75}
+.pb .ps-overview .fm-line {justify-content:space-between}

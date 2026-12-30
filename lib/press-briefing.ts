@@ -3,17 +3,21 @@ import { lastChoice, selectedRow, type Screened, type Watch } from './press-matc
 import { defaultSchedule, issueFor, latestPrepared, parseSchedule, type Issue, type Schedule } from './press-schedule';
 
 export type Edit = {include:boolean; urgent:boolean; summary:string};
+export type Suggestion = {summary:string; model:string; source:'title'|'text'};
 export type Target = {id:string; label:string};
 export type Brief = {
   key:string; issue:Issue; version:number; created:number; partial:boolean;
   rows:Screened[]; edits:Edit[]; reviewer:string; basis:string;
   status:'draft'|'approved'|'queued'|'sending'|'sent'|'failed';
+  suggestions?:Record<number,Suggestion>; overview?:string;
   approvedAt?:number; target?:Target;
   history:{at:number; event:string; by:string}[];
 };
 type Desk = {schedule:Schedule; since:number; revision:number; reports:Brief[]};
 export type BriefWatch = Watch & {desk?:Desk};
 export type Board = Pick<Desk,'schedule'|'revision'> & {
+  generating?:boolean; summaryAvailable?:boolean;
+  daily?:{entries:Entry[];overview:string;issue:Issue;partial:boolean;approvedTime:number};
   cards:Pick<Brief,'key'|'status'>[]; selected?:Brief; target?:Target;
 };
 export const issueKey = (i:Issue) => i.day+' '+i.edition;
@@ -121,6 +125,7 @@ export function briefCommand(w:BriefWatch,q:Record<string,unknown>,now:number,ta
           if(typeof e?.include!=='boolean'||typeof e.urgent!=='boolean') throw Error('기사 선택을 확인하세요.');
           return {include:e.include,urgent:e.urgent,summary:field(e.summary,800)};
         });
+        b.overview=field(q.overview??'',3000);
         b.reviewer=field(q.reviewer,50);
         b.basis=field(q.basis,200);
         if(q.op==='approve'){
@@ -146,7 +151,17 @@ export function briefCommand(w:BriefWatch,q:Record<string,unknown>,now:number,ta
       selected=b;
     }
   }
-  return {schedule:d.schedule,revision:d.revision,cards:d.reports.map(({key,status})=>({key,status})),selected,target};
+  const sameDay=d.reports.filter(r=>r.issue.day===selected?.issue.day&&r.approvedAt&&r.status!=='draft');
+  const am=sameDay.find(r=>r.issue.edition==='조간');
+  const pm=sameDay.find(r=>r.issue.edition==='석간');
+  // A schedule change can create a gap or overlap. Keep those editions separate.
+  const daily=am && pm && am.issue.end===pm.issue.start ? {
+    entries:[...briefEntries(am),...briefEntries(pm)],
+    overview:[am,pm].filter(r=>r.overview).map(r=>r.issue.edition+'\n'+r.overview).join('\n\n'),
+    issue:{...pm.issue,start:am.issue.start},partial:am.partial||pm.partial,
+    approvedTime:Math.max(am.approvedAt!,pm.approvedAt!),
+  }:undefined;
+  return {daily,schedule:d.schedule,revision:d.revision,cards:d.reports.map(({key,status})=>({key,status})),selected,target};
 }
 
 // Only reviewed content leaves the desk. A retry of the same approval keeps its idempotency key.
@@ -156,7 +171,7 @@ export function prepareDelivery(w:BriefWatch,b:Brief,now:number) {
     source:article.source, url:article.url, published:article.publicationDatetime,summary:review.summary,urgent:review.urgent,
   }));
   const job={target:b.target.id, id:[w.id,b.issue.due,b.approvedAt].join('-'),
-    payload:{issue:b.issue,partial:b.partial,approvedAt:b.approvedAt,items}};
+    payload:{issue:b.issue,partial:b.partial,approvedAt:b.approvedAt,...(b.overview?{overview:b.overview}:{}),items}};
   b.status='sending';
   record(b,now,'전송 시작');
   return job;

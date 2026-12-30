@@ -1,11 +1,14 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { briefCommand, briefEntries, issueKey, issueRows, type Board, type Brief, type BriefWatch, type Edit } from '@/lib/press-briefing';
+import { briefCommand, briefEntries, issueKey, issueRows, type Board, type Brief, type BriefWatch, type Edit, type Suggestion } from '@/lib/press-briefing';
 import { defaultSchedule, issueFor, latestPrepared, nextIssue, type Issue, type Schedule } from '@/lib/press-schedule';
 import { kst } from '@/lib/foreign-monitor';
 import type { Watch } from '@/lib/press-match';
 import { pressInsights } from '@/lib/press-insights';
+import { PressSummary } from './press-summary';
+import { outline } from '@/lib/press-overview';
+import demoSuggestions from '@/data/domestic-summary-preview.json';
 import { ForeignReport } from './foreign-report';
 
 const states={draft:'검수 대기',approved:'승인 완료',queued:'전송 예약',sending:'전송 중',sent:'수신 서버 접수',failed:'전송 결과 미확인'};
@@ -18,6 +21,7 @@ export function PressBriefings({watch,demo,local,send,pending}:Props) {
   const [day,setDay]=useState('');
   const [edition,setEdition]=useState<Issue['edition']>('석간');
   const [editing,setEditing]=useState(false);
+  const [daily,setDaily]=useState(false);
   const [updated,setUpdated]=useState(false);
   const [rights,setRights]=useState(false);
   const [busy,setBusy]=useState(false);
@@ -48,6 +52,11 @@ export function PressBriefings({watch,demo,local,send,pending}:Props) {
       const data=local?briefCommand(w,command,now):await send(command);
       if(seq!==sequence.current)return;
       if(local)storage.current=w.desk;
+      if(demo && data.selected){
+        const samples=demoSuggestions as Record<string,Suggestion>;
+        data.selected.suggestions=Object.fromEntries(data.selected.rows.map((r,i)=>[i,samples[r.article.title]]));
+      }
+      if(!silent)setDaily(false);
       setBoard(data); setSettings(data.schedule);
       if(!day || q.op==='create' || q.op==='settings' || (q.op==='open'&&!silent))
         select(data.selected?.issue??latestPrepared(data.schedule,now));
@@ -58,6 +67,28 @@ export function PressBriefings({watch,demo,local,send,pending}:Props) {
     }catch(e){if(seq===sequence.current)setError((e as Error).message);}
     finally{if(seq===sequence.current)setBusy(false);}
   }
+  async function suggestions(q?:Command){
+    if(!b)return false;
+    if(q){setBusy(true);setError('');}
+    try{
+      const result=await send({key:b.key,created:b.created,version:b.version,op:q?'summarize':'open',...q});
+      const live=result.selected;
+      if(!live || live.created!==b.created || live.key!==b.key || live.version!==b.version){
+        setError('다른 담당자가 이 보고서를 변경했습니다. 새로고침해 주세요.');
+        setBoard(old=>old&&old.selected?.created===b.created?{...old,generating:false}:old);
+        return false;
+      }
+      setBoard(old=>old?.selected?.created===live.created && old.selected.key===live.key && old.selected.version===live.version?
+        {...old,generating:result.generating,selected:{...old.selected,suggestions:live.suggestions}}:old);
+      return true;
+    }catch(e){setError((e as Error).message);return false;}
+    finally{if(q)setBusy(false);}
+  }
+  useEffect(()=>{
+    if(!board?.generating || busy || local || b?.status!=='draft') return;
+    const timer=setInterval(()=>void suggestions(),5000);
+    return ()=>clearInterval(timer);
+  },[board?.generating,b?.created,b?.version,busy,local]);
   useEffect(()=>{
     if(!dirty) void run({op:'open'});
     return ()=>{sequence.current++;};
@@ -79,8 +110,13 @@ export function PressBriefings({watch,demo,local,send,pending}:Props) {
     setBoard({...board,selected:{...b,...v}});
     setUpdated(true);setRights(false);setMessage('');setError('');
   }
+  function editRows(edits:Edit[]){
+    if(b?.overview && b.overview!==outline(b).overview &&
+      !window.confirm('기사 구성이 바뀌면 직접 수정한 주요 동향을 다시 작성합니다. 계속할까요?'))return;
+    patch({edits,overview:undefined});
+  }
   function edit(index:number,change:Partial<Edit>) {
-    patch({edits:b!.edits.map((e,i)=>i===index?{...e,...change}:e)});
+    editRows(b!.edits.map((e,i)=>i===index?{...e,...change}:e));
   }
   function schedule(change:Partial<Schedule>){
     sequence.current++;setSettings({...settings,...change});setMessage('');setError('');
@@ -93,7 +129,11 @@ export function PressBriefings({watch,demo,local,send,pending}:Props) {
   const count=b?.edits.filter(e=>e.include).length??0;
   const editor=b && b.status==='draft';
   const ready=b && !editor;
-  const save=(op:'save'|'approve')=>b&&run({op,edits:b.edits,reviewer:b.reviewer,basis:b.basis,rights},
+  const digest=editor?outline(b):undefined;
+  const overview=b?.overview??digest?.overview??'';
+  const fillable=b?.edits.filter((e,i)=>e.include&&!e.summary.trim()&&b.suggestions?.[i]?.summary).length??0;
+  const missing=b?.edits.some((e,i)=>!e.summary.trim()&&!b.suggestions?.[i]?.summary);
+  const save=(op:'save'|'approve')=>b&&run({op,overview,edits:b.edits,reviewer:b.reviewer,basis:b.basis,rights},
     op==='approve'?'승인했습니다. 아래에서 문서를 확인하세요.':'초안을 저장했습니다.');
   const content=b&&editing;
   return <>
@@ -154,23 +194,41 @@ export function PressBriefings({watch,demo,local,send,pending}:Props) {
               </div>
               {b.rows.length===0?<p>이 기간에 보관된 후보가 없습니다. 수집 상태와 기간을 확인하세요.</p>:<>
                 <p className="pb-draft">{pressInsights(b.rows,demo).draft}</p>
+                <div className="fm-tools">
+                  {board.generating&&<span role="status">기사별 AI 초안을 만들고 있습니다. 검수 중인 내용은 유지됩니다.</span>}
+                  {board.summaryAvailable&&missing&&!board.generating&&<button onClick={()=>void suggestions({})}>남은 제목 요약</button>}
+                  {!!fillable&&<button onClick={()=>editRows(b.edits.map((e,i)=>e.include&&!e.summary.trim()&&b.suggestions?.[i]?.summary?
+                    {...e,summary:b.suggestions[i].summary}:e))}>빈 요약 {fillable}건에 AI 초안 반영</button>}
+                </div>
+                <p className="fm-dim">{demo?'가상 기사로 미리 생성한 예시입니다. ':local?'파일 분석에서는 요약을 직접 작성하세요. ':board.summaryAvailable?'':'현재 요약 모델을 사용할 수 없습니다. '}
+                  제목 기반 초안은 기사 본문을 읽지 않았습니다. 원문에서 주체, 수치, 추진 단계와 인용을 대조하세요.</p>
                 {b.rows.map((r,i)=>{
                   const v=b.edits[i];
-                  return <article key={r.article.url}>
+                  return <article key={b.created+r.article.url}>
                     <div className="fm-line">
                       <b>{i+1}. {r.article.source}</b><span>{kst(Date.parse(r.article.publicationDatetime))}</span>
                       <label className="fm-check"><input type="checkbox" checked={v.include} onChange={e=>edit(i,{include:e.target.checked})}/>포함</label>
                       <label className="fm-check"><input type="checkbox" checked={v.urgent} disabled={!v.include} onChange={e=>edit(i,{urgent:e.target.checked})}/>긴급</label>
                     </div>
                     <strong>{demo?r.article.title:<a href={r.article.url} target="_blank" rel="noreferrer">{r.article.title}</a>}</strong>
+                    {v.include&&<PressSummary suggestion={b.suggestions?.[i]} current={v.summary} available={board.summaryAvailable}
+                      running={board.generating} apply={summary=>edit(i,{summary})}
+                      generate={text=>suggestions({index:i,text,permitted:true})}/>}
                     {v.include&&<label>검수 요약 {i+1}<textarea rows={2} maxLength={800} value={v.summary} placeholder="원문에서 확인한 사실을 한국어로 작성하세요." onChange={e=>edit(i,{summary:e.target.value})}/></label>}
                   </article>;
                 })}
+                <div className="ps-overview">
+                  <div className="fm-line"><b>주요 동향 · 요약 {digest?.total}건 · 보도 묶음 {digest?.groups}개</b>
+                    {overview!==digest?.overview&&<button onClick={()=>patch({overview:undefined})}>자동 구성으로 돌아가기</button>}</div>
+                  <p className="fm-dim">검수 요약을 바탕으로 긴급 표시와 보도 건수를 고려해 최대 3개 주제를 제안합니다. 승인 전 문구를 확인하세요.</p>
+                  <label>브리핑 문안<textarea rows={4} maxLength={3000} placeholder="검수 요약을 입력하면 여기에 주요 동향이 정리됩니다." value={overview}
+                    onChange={e=>patch({overview:e.target.value})}/></label>
+                </div>
                 <div className="pb-fields">
                   <label>검수자<input maxLength={50} value={b.reviewer} onChange={e=>patch({reviewer:e.target.value})}/></label>
                   <label>제공 근거<input maxLength={200} placeholder="계약명 또는 이용허락 범위" value={b.basis} onChange={e=>patch({basis:e.target.value})}/></label>
                 </div>
-                <label className="fm-check"><input type="checkbox" checked={rights} onChange={e=>setRights(e.target.checked)}/>{demo?'가상 기사로 승인 절차를 연습합니다.':'포함한 모든 기사의 원문과 요약, 제공 권한을 확인했습니다.'}</label>
+                <label className="fm-check"><input type="checkbox" checked={rights} onChange={e=>setRights(e.target.checked)}/>{demo?'가상 기사로 승인 절차를 연습합니다.':'주요 동향, 포함 기사의 원문과 요약, 제공 권한을 확인했습니다.'}</label>
                 <div className="fm-tools">
                   <button onClick={()=>void save('save')}>초안 저장</button>
                   <button className="fm-primary" disabled={!rights||!count} onClick={()=>void save('approve')}>보고서 승인</button>
@@ -178,14 +236,18 @@ export function PressBriefings({watch,demo,local,send,pending}:Props) {
               </>}
             </>}
             {ready&&<>
-              <p>검수 {b.reviewer} · 승인 {kst(b.approvedAt!)} KST</p>
+              {board.daily?<div className="fm-tools">
+                <button aria-pressed={!daily} onClick={()=>setDaily(false)}>회차 승인본</button>
+                <button aria-pressed={daily} onClick={()=>setDaily(true)}>조간·석간 통합 일일 브리핑</button>
+              </div>:<p className="fm-dim">같은 날의 조간과 석간을 연속된 집계 구간으로 모두 승인하면 일일 브리핑이 만들어집니다.</p>}
+              <p>{b.key} · 검수 {b.reviewer} · 승인 {kst(b.approvedAt!)} KST</p>
               {b.status==='failed'&&<p className="pb-warn">전송 결과가 불확실합니다. 중복 전송을 피하려면 수신처에 접수 여부부터 확인하세요.</p>}
               <div className="fm-tools">
                 {['approved','queued','failed'].includes(b.status)&&<button onClick={()=>{
                   if(window.confirm('승인과 대기 중인 전송 예약을 해제하고 수정할까요?'))void run({op:'revise'});
                 }}>승인 해제 후 수정</button>}
                 {b.status==='queued'&&<button onClick={()=>void run({op:'cancel'})}>전송 예약 취소</button>}
-                {board.target&&(b.status==='approved'||b.status==='failed')&&<button onClick={()=>{
+                {!(daily&&board.daily)&&board.target&&(b.status==='approved'||b.status==='failed')&&<button onClick={()=>{
                   if(window.confirm(board.target!.label+'에 승인한 요약과 출처, 링크를 '+(now>=b.issue.due?'지금':'마감 시각에')+' 전송할까요?'))
                     void run({op:'queue',targetId:board.target!.id,confirm:true});
                 }}>{board.target.label}에 {now>=b.issue.due?'지금 전송':'전송 예약'}</button>}
@@ -201,7 +263,10 @@ export function PressBriefings({watch,demo,local,send,pending}:Props) {
       {message&&<p role="status">{message}</p>}
       {error&&<p role="alert" className="fm-warn">{error}</p>}
     </section>
-    {b&&ready&&editing&&<ForeignReport domestic label={watch.criteria.name} demo={demo} partial={b.partial}
-      entries={briefEntries(b)} scheduled={b.issue} approvedTime={b.approvedAt}/>}
+    {b&&ready&&editing&&(daily&&board?.daily?
+      <ForeignReport domestic daily label={watch.criteria.name+' · 일일 브리핑'} demo={demo} partial={board.daily.partial}
+        entries={board.daily.entries} scheduled={board.daily.issue} overview={board.daily.overview} approvedTime={board.daily.approvedTime}/>:
+      <ForeignReport domestic label={watch.criteria.name} demo={demo} partial={b.partial}
+        entries={briefEntries(b)} overview={b.overview} scheduled={b.issue} approvedTime={b.approvedAt}/>)}
   </>;
 }

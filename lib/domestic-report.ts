@@ -11,18 +11,21 @@ export type ReportOptions = {
   edition?: string;
   issueDate?: string;
   scheduled?: Issue;
+  daily?:boolean;
   approvedTime?: number;
+  // Only pass the editor-approved briefing. The report never derives a draft from article text.
+  overview?: string;
 };
 
 // Use a single approved-row projection for print, HWPX and its text preview.
 // Unapproved articles never influence the issue period, totals or group labels.
 export function domesticReport(options: ReportOptions, now = Date.now()) {
   const { entries, label, demo, partial, scheduled, approvedTime } = options;
-  const edition = scheduled?.edition ?? options.edition ?? '전체';
+  const edition = scheduled && options.daily ? '일간' : scheduled?.edition ?? options.edition ?? '전체';
   const issueDate = scheduled?.day ?? options.issueDate ?? '';
   const stampedAt = approvedTime ?? now;
-  if (edition !== '전체' && edition !== '조간' && edition !== '석간') return null;
-  const window = scheduled ?? editionWindow(edition, issueDate);
+  if (edition !== '전체' && edition !== '조간' && edition !== '석간' && !(edition === '일간' && scheduled)) return null;
+  const window = scheduled ?? (edition === '일간' ? null : editionWindow(edition, issueDate));
   if (edition !== '전체' && !window) return null;
   const domestic = entries.filter(({article, review}) => {
     if (!isKorea(review.publisher)) return false;
@@ -48,6 +51,7 @@ export function domesticReport(options: ReportOptions, now = Date.now()) {
     Number(b.urgent === '긴급') - Number(a.urgent === '긴급') || b.published.localeCompare(a.published));
   return {
     title: label.trim() || '국내 언론 보도 동향',
+    overview: options.overview?.trim().replace(/\r\n?/g, '\n') || '',
     issue, scope, period: period + ' KST', totals, created: (approvedTime !== undefined ? '승인 ' : '작성 ') + kst(stampedAt) + ' KST',
     filename: (demo ? '예시-' : '') + '국내-보도-' + (window ? issueDate + '-' + edition : '전체-' + kst(stampedAt).slice(0,10)) + '.hwpx',
     items: rows.map((row, index) => ({
@@ -67,6 +71,10 @@ export function domesticHwpx(report: NonNullable<ReturnType<typeof domesticRepor
     {style:'note', text:report.created},
     {style:'notice', text:report.totals},
   ];
+  if (report.overview) {
+    lines.push({style:'lead', text:'주요 동향'});
+    for (const text of report.overview.split('\n')) lines.push({style:'body', text});
+  }
   for (const item of report.items) {
     lines.push({style:item.urgent ? 'urgent' : 'lead', text:item.heading + '   ·   ' + item.detail});
     for (const text of item.summary.split(/\r?\n/)) lines.push({style:'body', text});

@@ -4,6 +4,9 @@ import { useEffect, useRef, useState } from 'react';
 import { domesticPublishers, publisherFor, regions } from '@/lib/domestic-publishers';
 import type { Board } from '@/lib/press-briefing';
 import { PressBriefings } from './press-briefings';
+import { PressAlerts } from './press-alerts';
+import { PressTrends } from './press-trends';
+import type { trendView } from '@/lib/press-trends';
 import { PressInsights } from './press-insights';
 import { MonitorScope } from './monitor-scope';
 import { domesticPresets, isDomesticInput } from '@/lib/domestic-profile';
@@ -19,7 +22,7 @@ import { useCustomerAccess } from './customer-access-provider';
 import { ForeignDesk } from './foreign-desk';
 import { PressEvaluation } from './press-evaluation';
 
-type Portal = {rss:boolean; list:{id:string;name:string;auto:boolean}[];watch:Watch|null};
+type Portal = {trends?:ReturnType<typeof trendView>[];rss:boolean; list:{id:string;name:string;auto:boolean}[];watch:Watch|null};
 type Form = Record<keyof Criteria,string>;
 type Draft = {batch:Batch; title:string; edition:Edition; day:string};
 type Command = Record<string,unknown>;
@@ -54,7 +57,8 @@ async function request<T>(domestic:boolean,id:string, command?:Command):Promise<
   return json;
 }
 
-function Results({watch,local,busy,decide,openDesk,demo=false,pendingBrief}:{
+function Results({watch,local,busy,decide,openDesk,demo=false,pendingBrief,trends}:{
+  trends?:Portal['trends'];
   pendingBrief?:{current:boolean};
   watch:Watch;local:boolean;busy:boolean;decide:(command:Command)=>void;demo?:boolean;openDesk:(rows:Screened[],edition:Edition,day:string)=>void;
 }) {
@@ -125,7 +129,9 @@ function Results({watch,local,busy,decide,openDesk,demo=false,pendingBrief}:{
         </label>
         <span>보관 중인 기사에만 적용합니다. 전국 매체의 지역 보도는 모든 권역에서 확인하세요.</span>
       </div>}
-      {alerts.length>0 && <div className="pm-alert-strip" role="status">
+      {domestic && <PressAlerts watch={watch} local={local} demo={demo}/>}
+      {domestic && <PressTrends watch={watch} trends={local?undefined:trends} demo={demo}/>}
+      {!domestic && alerts.length>0 && <div className="pm-alert-strip" role="status">
         <strong>주의 {alerts.length}건</strong> <span>주의 표현이 있거나 담당자가 긴급으로 지정한 보도가 있습니다.</span>
         <button onClick={()=>{setQueue('주의');setLimit(12);}}>주의 기사 보기</button>
       </div>}
@@ -367,7 +373,7 @@ function Panel({open,domestic,demo=false}:{open:(draft:Draft)=>void;domestic:boo
               }}>프로필 삭제</button></>}
           </details>
         </div>
-        <Results pendingBrief={pendingBrief} key={watch.id} watch={watch} local={!!local} busy={working} decide={decide} openDesk={openDesk}/>
+        <Results trends={portal.trends} pendingBrief={pendingBrief} key={watch.id} watch={watch} local={!!local} busy={working} decide={decide} openDesk={openDesk}/>
       </>}
     </>}
   </>;

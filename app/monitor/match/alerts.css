@@ -1,0 +1,18 @@
+.pm .pa-panel {margin: 12px 0; padding: 13px 16px; border: 1px solid var(--line); border-radius: 12px; background: white}
+.pa-head, .pa-levels {display: flex; align-items: center; flex-wrap: wrap; gap: 7px}
+.pa-head {gap: 10px 16px}
+.pm .pa-head button {padding: 6px 10px; min-height: 34px; font-size: 13px}
+.pm .pa-head button[data-level]:enabled {background: #fff3e4; color: #803d14; border-color: #eac5a5}
+.pm .pa-head button[data-level=urgent]:enabled {background: #fce9e5; color: #8e2319; border-color: #e6afa7}
+.pm .pa-head button[data-level=negative]:enabled {background: #f1f5f9; color: #3b5367; border-color: #cedae5}
+.pm .pa-head button[aria-expanded=true] {box-shadow: inset 0 0 0 1px currentColor}
+.pa-toggle {margin-left: auto}
+.pm .pa-info, .pm .pa-evidence {font-size: 13px; color: var(--muted); margin: 8px 0 0}
+.pa-info strong, .pa-evidence strong {color: var(--warn)}
+.pa-evidence {list-style: none; padding: 0; max-height: 350px; overflow: auto}
+.pa-evidence li {padding: 10px 0; border-top: 1px solid var(--line)}
+.pm .pa-evidence a, .pm .pa-evidence b {display: inline-block; font-size: 15px; margin: 3px 0; font-weight: 600}
+@media (max-width: 620px) {
+  .pa-levels {order: 3; width: 100%}
+  .pm .pa-levels button {flex: 1 1 auto; padding: 6px; font-size: 12px}
+}
