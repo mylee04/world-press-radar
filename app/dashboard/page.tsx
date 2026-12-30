@@ -1,5 +1,9 @@
+import { ArticleStorageNotice } from '@/components/article-storage-notice';
 import { DashboardView } from '@/components/dashboard-view';
 
 export default function DashboardPage() {
-  return <DashboardView />;
+  return <>
+    <ArticleStorageNotice dashboard />
+    <DashboardView />
+  </>;
 }

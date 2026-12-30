@@ -3779,3 +3779,30 @@ th {
     justify-content: flex-start;
   }
 }
+
+.article-storage-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 16px 0;
+  padding: 14px 18px;
+  background: #fff0d7;
+  color: #743210;
+  border: 1px solid #dd9950;
+  border-radius: 12px;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.article-storage-notice button {
+  background: white;
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  padding: 8px 12px;
+  color: inherit;
+  cursor: pointer;
+}
+@media print {
+  .article-storage-notice { display: none }
+}

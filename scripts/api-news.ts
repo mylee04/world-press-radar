@@ -36,6 +36,7 @@ import { resolve } from 'node:path';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 
 type HealthResponse = {
+  check: 'connection' | 'articles';
   status: 'ok' | 'degraded';
   checkedAt: string;
   storage: 'postgres' | 'disabled';
@@ -1618,8 +1619,10 @@ const server = createServer(async (req: IncomingMessage, res: ServerResponse) =>
   }
 
   if (path === '/health') {
-    const health = await checkNewsDatabaseHealth(NEWS_API_HEALTH_DB_TIMEOUT_MS);
+    const check = url.searchParams.get('check') === 'articles' ? 'articles' : 'connection';
+    const health = await checkNewsDatabaseHealth(NEWS_API_HEALTH_DB_TIMEOUT_MS, check);
     const response: HealthResponse = {
+      check,
       status: health.ok ? 'ok' : 'degraded',
       checkedAt: new Date().toISOString(),
       storage: health.ok ? 'postgres' : 'disabled',
@@ -2226,6 +2229,16 @@ const server = createServer(async (req: IncomingMessage, res: ServerResponse) =>
         return;
       }
 
+      // Do not report an unavailable article store as an empty result.
+      if (error && typeof error === 'object' && 'code' in error &&
+          ['58P01', '42P01', 'XX001', 'XX002'].includes(String(error.code))) {
+        console.error('[api-news] article storage read failed', error.code);
+        sendJsonResponse(req, res, jsonResponse({
+          error: 'storage_unavailable',
+          message: 'Article storage is temporarily unavailable.'
+        }, 503), rateLimitDecision);
+        return;
+      }
       console.error('[api-news] request failed', error);
       sendJsonResponse(
         req,

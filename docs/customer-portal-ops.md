@@ -87,3 +87,9 @@ curl -i \
   -H "Authorization: Bearer <customer-token>" \
   "https://<stable-api-host>/api/dashboard/summary"
 ```
+
+## Article storage readiness
+
+Keep the existing `GET /health` connection test for process supervision. Use `GET /health?check=articles` to verify a bounded read of `news_articles.source_country`. A 503 response with `check: "articles"` indicates that the server could not complete that read. A passing probe does not guarantee intact indexes, fresh ingestion or historical coverage. Never rebuild or truncate a table solely because the probe fails.
+
+The portal checks this through `/api/customer/article-status/` on the dashboard and monitor. It displays a separate warning if the upstream cannot be reached or still runs the old connection-only check. The monitor keeps the previous batch when a search fails.

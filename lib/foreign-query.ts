@@ -19,6 +19,7 @@ export function apiSearch(query: Query, offset: number) {
 export async function queryArticles(query: Query, offset: number, signal: AbortSignal) {
   const response = await fetch(apiSearch(query, offset), { cache: 'no-store', credentials: 'same-origin', signal });
   if ([401, 403].includes(response.status)) throw new Error('고객 토큰과 검색 권한을 확인하세요.');
+  if (response.status === 503) throw new Error('기사 DB 장애로 조회하지 못했습니다. 검색 결과가 없는 것이 아닙니다. 기존 화면은 유지됩니다.');
   if (response.status === 429) throw new Error('조회 한도를 초과했습니다. 잠시 후 다시 시도하세요.');
   if (!response.ok) throw new Error('뉴스 조회 실패 (' + response.status + '). 날짜 범위와 연결 상태를 확인하세요.');
   const json = await response.json() as NewsApiResponse;

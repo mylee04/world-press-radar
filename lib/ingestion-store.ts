@@ -212,7 +212,7 @@ function getPool(): Pool | null {
   }
 }
 
-export async function checkNewsDatabaseHealth(timeoutMs: number = DEFAULT_NEWS_DB_HEALTH_TIMEOUT_MS): Promise<NewsDbHealthResult> {
+export async function checkNewsDatabaseHealth(timeoutMs: number = DEFAULT_NEWS_DB_HEALTH_TIMEOUT_MS, check: 'connection' | 'articles' = 'connection'): Promise<NewsDbHealthResult> {
   const db = getPool();
   if (!db) {
     return {
@@ -243,8 +243,9 @@ export async function checkNewsDatabaseHealth(timeoutMs: number = DEFAULT_NEWS_D
     }, normalizedTimeoutMs);
   });
 
+  // A working connection alone does not establish readability of the article data.
   const dbProbeResult = db
-    .query('select 1')
+    .query(check === 'articles' ? 'select source_country from news_articles limit 1' : 'select 1')
     .then(() => ({
       ok: true,
       reason: undefined,
@@ -252,7 +253,7 @@ export async function checkNewsDatabaseHealth(timeoutMs: number = DEFAULT_NEWS_D
     }))
     .catch((error: unknown) => ({
       ok: false,
-      reason: error instanceof Error ? error.message : 'query_failed',
+      reason: check === 'articles' ? 'article_read_failed' : error instanceof Error ? error.message : 'query_failed',
       latencyMs: 0
     }));
 
