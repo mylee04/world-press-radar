@@ -1,3 +1,4 @@
+import { pressRequest, startMonitoring } from '@/lib/press-service';
 import {
   readNewsArticlesForApi,
   readNewsApiFilters,
@@ -1602,6 +1603,17 @@ const server = createServer(async (req: IncomingMessage, res: ServerResponse) =>
     return;
   }
 
+  if (path === '/api/press/session' && method === 'GET' && explicitContext) {
+    sendJsonResponse(req, res, jsonResponse({authenticated: true}), rateLimitDecision);
+    return;
+  }
+
+  if (path === '/api/press' && (method === 'POST' || method === 'GET') && explicitContext) {
+    const result = await pressRequest(req, explicitContext.policy, url);
+    sendJsonResponse(req, res, jsonResponse(result.body, result.status), rateLimitDecision);
+    return;
+  }
+
   if (method !== 'GET') {
     sendJsonResponse(
       req,
@@ -2271,5 +2283,6 @@ const server = createServer(async (req: IncomingMessage, res: ServerResponse) =>
 });
 
 server.listen(port, host, () => {
+  startMonitoring(tokenPolicies);
   console.log(`[api-news] listening on http://${host}:${port}`);
 });

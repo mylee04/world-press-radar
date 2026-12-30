@@ -1,0 +1,63 @@
+.pe-panel {
+  --pe-ink: #133749;
+  --pe-accent: #006960;
+  --pe-muted: #516975;
+  --pe-line: #d6dfde;
+  margin: 16px 0;
+  padding: 18px 21px;
+  border-radius: 15px;
+  border: 1px solid var(--pe-line);
+  background: #fff;
+  color: var(--pe-ink);
+  font: 14px/1.55 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.pe-panel * {box-sizing: border-box}
+.pe-panel .pe-header, .pe-controls, .pe-controls [role=group], .pe-tags, .pe-signals, .pe-pager {display: flex; flex-wrap: wrap; align-items: center; gap: 8px}
+.pe-panel .pe-header h2 {font-size: 18px; letter-spacing: -.02em; margin: 0}
+.pe-header > span, .pe-tags b {padding: 3px 8px; border-radius: 6px; font-weight: 650; font-size: 12px}
+.pe-header > span {background: #e8f1f7; color: #31516a}
+.pe-panel .pe-intro, .pe-panel .pe-details > p {color: var(--pe-muted); font-size: 13px; margin: 5px 0 10px}
+.pe-metrics {border: 1px solid var(--pe-line); border-radius: 10px; overflow-x: auto; margin: 12px 0}
+.pe-metrics table {font: inherit; color: inherit; width: 100%; border-collapse: collapse}
+.pe-metrics th, .pe-metrics td {padding: 7px 10px; text-align: center; white-space: nowrap}
+.pe-metrics th:first-child {text-align: left}
+.pe-metrics thead {color: var(--pe-muted); font-size: 12px; background: #f5f8fa}
+.pe-metrics tbody tr {border-top: 1px solid var(--pe-line)}
+.pe-metrics tbody tr:last-child {background: #e9f7f3; color: #005b54; font-weight: 650}
+.pe-details > summary {cursor: pointer; color: var(--pe-accent); font-size: 14px; font-weight: 650}
+.pe-panel .pe-details[open] > summary {margin-bottom: 10px}
+.pe-panel .pe-details .pe-method {font-size: 12px}
+.pe-controls {justify-content: space-between; margin: 14px 0}
+.pe-controls label {color: var(--pe-muted); display: flex; align-items: center; gap: 8px; font-size: 13px}
+.pe-panel .pe-controls select, .pe-panel button {
+  margin: 0; min-height: 36px; padding: 6px 11px; width: auto; border: 1px solid #b9c9ca;
+  background: white; border-radius: 8px; font-size: 13px; font-weight: 600; color: var(--pe-ink); cursor: pointer;
+}
+.pe-panel button[aria-pressed=true], .pe-panel button:hover:enabled {color: #fff; background: var(--pe-accent); border-color: var(--pe-accent)}
+.pe-panel button:disabled {opacity: .45; cursor: default}
+.pe-panel :focus-visible {outline: 3px solid #2b8381; outline-offset: 2px}
+.pe-examples {padding: 0; margin: 0; list-style: none}
+.pe-entry {border-top: 1px solid var(--pe-line); padding: 14px 0}
+.pe-tags, .pe-signals, .pe-pager {color: var(--pe-muted); font-size: 12px}
+.pe-tags span + span, .pe-signals span + span {border-left: 1px solid var(--pe-line); padding-left: 8px}
+.pe-correct {background: #d9f3ea; color: var(--pe-accent)}
+.pe-error {background: #ffebdf; color: #882f13}
+.pe-entry h4 {margin: 8px 0 3px; font-size: 16px; line-height: 1.5; word-break: normal}
+.pe-panel .pe-entry p {margin: 0 0 6px}
+.pe-panel .pe-entry .pe-topic {font-size: 12px; color: var(--pe-muted); margin: 2px 0 0}
+.pe-pager {justify-content: center; gap: 14px; margin-top: 8px}
+@media (max-width: 640px) {
+  .pe-panel {padding: 13px}
+  .pe-metrics table {table-layout: fixed}
+  .pe-metrics th, .pe-metrics td {padding: 7px 2px; white-space: normal; word-break: keep-all; font-size: 11px}
+  .pe-metrics th:first-child {width: 22%; padding-left: 6px}
+  .pe-metrics th:nth-child(2), .pe-metrics th:nth-child(3), .pe-metrics th:last-child {width: 16%}
+  .pe-controls [role=group] {display: grid; grid-template-columns: 1fr 1fr; width: 100%}
+  .pe-panel .pe-controls select {font-size: 16px}
+}
+@media print {
+  .pe-panel {display: none}
+}

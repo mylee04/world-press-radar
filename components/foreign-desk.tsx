@@ -29,15 +29,15 @@ const initialQuery = (): Query => ({
   keywords: seoulTerms, from: kst(Date.now() - 86400000).slice(0,10), to: today(),
 });
 
-export function ForeignDesk({mode}: { mode: Mode }) {
+export function ForeignDesk({mode,initialBatch,initialTitle}: { mode: Mode; initialBatch?:Batch; initialTitle?:string }) {
   const connected = mode === 'connected';
-  const [batch, setBatch] = useState<Batch>(() => connected ? readBatch([]) : sampleBatch());
-  const [view, setView] = useState<'api' | 'file' | 'example'>(connected ? 'api' : 'example');
+  const [batch, setBatch] = useState<Batch>(() => initialBatch ?? (connected ? readBatch([]) : sampleBatch()));
+  const [view, setView] = useState<'api' | 'file' | 'example'>(initialBatch ? 'file' : connected ? 'api' : 'example');
   const [query, setQuery] = useState(initialQuery);
   const [search, setSearch] = useState<{params: Query; next: number | null} | null>(null);
-  const [filters, setFilters] = useState(cleanFilters);
+  const [filters, setFilters] = useState(initialBatch ? {...cleanFilters,foreignOnly:false} : cleanFilters);
   const [alerts, setAlerts] = useState(urgentTerms);
-  const [title, setTitle] = useState('외신 동향');
+  const [title, setTitle] = useState(initialTitle || '외신 동향');
   const [stage, setStage] = useState<Stage>('전체');
   const [active, setActive] = useState('');
   const [limit, setLimit] = useState(pageSize);
@@ -176,6 +176,7 @@ export function ForeignDesk({mode}: { mode: Mode }) {
         <h1>외신 검수실 <small>{datasets[view]}</small></h1>
       </div>
       <div className="fm-tools">
+        {mode !== 'offline' && <a href="/monitor/match/">기관별 기사 선별</a>}
         {mode === 'guest' && <a href="/access/">고객 로그인</a>}
         {view !== 'example' && <button disabled={busy} onClick={() => { if (confirmReplace()) replace(sampleBatch(),'example'); }}>예시</button>}
         <input ref={picker} hidden type="file" accept=".json,application/json" multiple aria-label="뉴스 JSON 파일"

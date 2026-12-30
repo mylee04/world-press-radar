@@ -1,0 +1,456 @@
+{
+  "model": "paraphrase-multilingual-MiniLM-L12-v2-q8@2c4055b1",
+  "rule": "press-1",
+  "rows": [
+    {
+      "kind": "candidate",
+      "hit": "Seoul",
+      "against": "",
+      "urgent": "",
+      "similarity": 0.4524754424257572,
+      "topic": "서울의 주거, 복지, 환경 등 도시 정책이 시민 생활에 미치는 영향을 살핀다.",
+      "learned": "",
+      "tone": "판정 유보"
+    },
+    {
+      "kind": "candidate",
+      "hit": "",
+      "against": "",
+      "urgent": "",
+      "similarity": 0.7357738439212078,
+      "topic": "South Korea's capital is changing its public transport network and services for commuters.",
+      "learned": "",
+      "tone": "판정 유보"
+    },
+    {
+      "kind": "exclude",
+      "hit": "Seoul",
+      "against": "Seoul BBQ",
+      "urgent": "",
+      "similarity": 0.3203422092353606,
+      "topic": "서울을 찾는 해외 관광객의 경험과 지역 관광 정책을 분석한다.",
+      "learned": "",
+      "tone": "판정 유보"
+    },
+    {
+      "kind": "exclude",
+      "hit": "Seoul",
+      "against": "Seoul-born",
+      "urgent": "",
+      "similarity": 0.11763156702834363,
+      "topic": "서울을 찾는 해외 관광객의 경험과 지역 관광 정책을 분석한다.",
+      "learned": "",
+      "tone": "판정 유보"
+    },
+    {
+      "kind": "candidate",
+      "hit": "Seoul",
+      "against": "",
+      "urgent": "evacuation",
+      "similarity": 0.49448339910225153,
+      "topic": "Public safety risks and emergency responses affect residents and visitors in Seoul.",
+      "learned": "",
+      "tone": "판정 유보"
+    },
+    {
+      "kind": "candidate",
+      "hit": "首爾",
+      "against": "",
+      "urgent": "",
+      "similarity": 0.7693098706449265,
+      "topic": "서울을 찾는 해외 관광객의 경험과 지역 관광 정책을 분석한다.",
+      "learned": "",
+      "tone": "판정 유보"
+    },
+    {
+      "kind": "review",
+      "hit": "",
+      "against": "",
+      "urgent": "",
+      "similarity": 0.5388634396540091,
+      "topic": "서울의 주거, 복지, 환경 등 도시 정책이 시민 생활에 미치는 영향을 살핀다.",
+      "learned": "",
+      "tone": "판정 유보"
+    },
+    {
+      "kind": "candidate",
+      "hit": "首尔",
+      "against": "",
+      "urgent": "",
+      "similarity": 0.4187991959422374,
+      "topic": "서울을 찾는 해외 관광객의 경험과 지역 관광 정책을 분석한다.",
+      "learned": "",
+      "tone": "판정 유보"
+    },
+    {
+      "kind": "exclude",
+      "hit": "",
+      "against": "",
+      "urgent": "",
+      "similarity": 0.3211669587335666,
+      "topic": "South Korea's capital is changing its public transport network and services for commuters.",
+      "learned": "",
+      "tone": "판정 유보"
+    },
+    {
+      "kind": "candidate",
+      "hit": "首尔",
+      "against": "",
+      "urgent": "疏散",
+      "similarity": 0.49962434369431696,
+      "topic": "Public safety risks and emergency responses affect residents and visitors in Seoul.",
+      "learned": "",
+      "tone": "판정 유보"
+    },
+    {
+      "kind": "candidate",
+      "hit": "ソウル",
+      "against": "",
+      "urgent": "",
+      "similarity": 0.4358053670181654,
+      "topic": "서울을 찾는 해외 관광객의 경험과 지역 관광 정책을 분석한다.",
+      "learned": "",
+      "tone": "판정 유보"
+    },
+    {
+      "kind": "candidate",
+      "hit": "",
+      "against": "",
+      "urgent": "",
+      "similarity": 0.5620478598292954,
+      "topic": "South Korea's capital is changing its public transport network and services for commuters.",
+      "learned": "",
+      "tone": "판정 유보"
+    },
+    {
+      "kind": "exclude",
+      "hit": "ソウル",
+      "against": "出身の俳優",
+      "urgent": "",
+      "similarity": 0.1488513500320157,
+      "topic": "서울을 찾는 해외 관광객의 경험과 지역 관광 정책을 분석한다.",
+      "learned": "",
+      "tone": "판정 유보"
+    },
+    {
+      "kind": "exclude",
+      "hit": "",
+      "against": "",
+      "urgent": "",
+      "similarity": 0.3752811125683695,
+      "topic": "Public safety risks and emergency responses affect residents and visitors in Seoul.",
+      "learned": "",
+      "tone": "판정 유보"
+    },
+    {
+      "kind": "review",
+      "hit": "",
+      "against": "",
+      "urgent": "避難",
+      "similarity": 0.5197809487838899,
+      "topic": "Public safety risks and emergency responses affect residents and visitors in Seoul.",
+      "learned": "",
+      "tone": "판정 유보"
+    },
+    {
+      "kind": "candidate",
+      "hit": "Séoul",
+      "against": "",
+      "urgent": "",
+      "similarity": 0.4460490973427194,
+      "topic": "서울을 찾는 해외 관광객의 경험과 지역 관광 정책을 분석한다.",
+      "learned": "",
+      "tone": "판정 유보"
+    },
+    {
+      "kind": "candidate",
+      "hit": "",
+      "against": "",
+      "urgent": "",
+      "similarity": 0.7686389477338712,
+      "topic": "서울을 찾는 해외 관광객의 경험과 지역 관광 정책을 분석한다.",
+      "learned": "",
+      "tone": "판정 유보"
+    },
+    {
+      "kind": "exclude",
+      "hit": "Séoul",
+      "against": "née à Séoul",
+      "urgent": "",
+      "similarity": 0.3447795612513955,
+      "topic": "서울을 찾는 해외 관광객의 경험과 지역 관광 정책을 분석한다.",
+      "learned": "",
+      "tone": "판정 유보"
+    },
+    {
+      "kind": "exclude",
+      "hit": "",
+      "against": "",
+      "urgent": "",
+      "similarity": 0.27156458365695857,
+      "topic": "서울을 찾는 해외 관광객의 경험과 지역 관광 정책을 분석한다.",
+      "learned": "",
+      "tone": "판정 유보"
+    },
+    {
+      "kind": "candidate",
+      "hit": "Séoul",
+      "against": "",
+      "urgent": "évacuation",
+      "similarity": 0.5698804919713044,
+      "topic": "서울의 주거, 복지, 환경 등 도시 정책이 시민 생활에 미치는 영향을 살핀다.",
+      "learned": "",
+      "tone": "판정 유보"
+    },
+    {
+      "kind": "candidate",
+      "hit": "Seoul",
+      "against": "",
+      "urgent": "",
+      "similarity": 0.5897567033237687,
+      "topic": "서울의 주거, 복지, 환경 등 도시 정책이 시민 생활에 미치는 영향을 살핀다.",
+      "learned": "",
+      "tone": "판정 유보"
+    },
+    {
+      "kind": "candidate",
+      "hit": "",
+      "against": "",
+      "urgent": "",
+      "similarity": 0.6496182936858411,
+      "topic": "서울을 찾는 해외 관광객의 경험과 지역 관광 정책을 분석한다.",
+      "learned": "",
+      "tone": "판정 유보"
+    },
+    {
+      "kind": "exclude",
+      "hit": "Seoul",
+      "against": "geboren in Seoul",
+      "urgent": "",
+      "similarity": 0.5079367640535876,
+      "topic": "서울을 찾는 해외 관광객의 경험과 지역 관광 정책을 분석한다.",
+      "learned": "",
+      "tone": "판정 유보"
+    },
+    {
+      "kind": "review",
+      "hit": "",
+      "against": "",
+      "urgent": "",
+      "similarity": 0.4682838587749491,
+      "topic": "서울을 찾는 해외 관광객의 경험과 지역 관광 정책을 분석한다.",
+      "learned": "",
+      "tone": "판정 유보"
+    },
+    {
+      "kind": "candidate",
+      "hit": "",
+      "against": "",
+      "urgent": "Evakuierung",
+      "similarity": 0.6425414152937322,
+      "topic": "서울의 주거, 복지, 환경 등 도시 정책이 시민 생활에 미치는 영향을 살핀다.",
+      "learned": "",
+      "tone": "판정 유보"
+    },
+    {
+      "kind": "candidate",
+      "hit": "Seúl",
+      "against": "",
+      "urgent": "",
+      "similarity": 0.5400545054807419,
+      "topic": "서울의 주거, 복지, 환경 등 도시 정책이 시민 생활에 미치는 영향을 살핀다.",
+      "learned": "",
+      "tone": "판정 유보"
+    },
+    {
+      "kind": "candidate",
+      "hit": "",
+      "against": "",
+      "urgent": "",
+      "similarity": 0.7410396124727759,
+      "topic": "서울을 찾는 해외 관광객의 경험과 지역 관광 정책을 분석한다.",
+      "learned": "",
+      "tone": "판정 유보"
+    },
+    {
+      "kind": "exclude",
+      "hit": "Seúl",
+      "against": "nacido en Seúl",
+      "urgent": "",
+      "similarity": 0.14943076836236574,
+      "topic": "서울의 주거, 복지, 환경 등 도시 정책이 시민 생활에 미치는 영향을 살핀다.",
+      "learned": "",
+      "tone": "판정 유보"
+    },
+    {
+      "kind": "exclude",
+      "hit": "",
+      "against": "",
+      "urgent": "",
+      "similarity": 0.35292356816185383,
+      "topic": "Public safety risks and emergency responses affect residents and visitors in Seoul.",
+      "learned": "",
+      "tone": "판정 유보"
+    },
+    {
+      "kind": "candidate",
+      "hit": "Seúl",
+      "against": "",
+      "urgent": "evacuación",
+      "similarity": 0.5108649012058775,
+      "topic": "Public safety risks and emergency responses affect residents and visitors in Seoul.",
+      "learned": "",
+      "tone": "판정 유보"
+    },
+    {
+      "kind": "candidate",
+      "hit": "โซล",
+      "against": "",
+      "urgent": "",
+      "similarity": 0.6661664247124467,
+      "topic": "서울을 찾는 해외 관광객의 경험과 지역 관광 정책을 분석한다.",
+      "learned": "",
+      "tone": "판정 유보"
+    },
+    {
+      "kind": "candidate",
+      "hit": "",
+      "against": "",
+      "urgent": "",
+      "similarity": 0.6636640356056337,
+      "topic": "South Korea's capital is changing its public transport network and services for commuters.",
+      "learned": "",
+      "tone": "판정 유보"
+    },
+    {
+      "kind": "candidate",
+      "hit": "โซล",
+      "against": "",
+      "urgent": "",
+      "similarity": 0.4414272923657675,
+      "topic": "서울을 찾는 해외 관광객의 경험과 지역 관광 정책을 분석한다.",
+      "learned": "",
+      "tone": "판정 유보"
+    },
+    {
+      "kind": "exclude",
+      "hit": "",
+      "against": "",
+      "urgent": "",
+      "similarity": 0.37998468874682134,
+      "topic": "서울을 찾는 해외 관광객의 경험과 지역 관광 정책을 분석한다.",
+      "learned": "",
+      "tone": "판정 유보"
+    },
+    {
+      "kind": "candidate",
+      "hit": "โซล",
+      "against": "",
+      "urgent": "อพยพ",
+      "similarity": 0.43845550426780916,
+      "topic": "South Korea's capital is changing its public transport network and services for commuters.",
+      "learned": "",
+      "tone": "판정 유보"
+    },
+    {
+      "kind": "candidate",
+      "hit": "Seoul",
+      "against": "",
+      "urgent": "",
+      "similarity": 0.47791715863296963,
+      "topic": "서울을 찾는 해외 관광객의 경험과 지역 관광 정책을 분석한다.",
+      "learned": "",
+      "tone": "판정 유보"
+    },
+    {
+      "kind": "candidate",
+      "hit": "",
+      "against": "",
+      "urgent": "",
+      "similarity": 0.5614932535564181,
+      "topic": "South Korea's capital is changing its public transport network and services for commuters.",
+      "learned": "",
+      "tone": "판정 유보"
+    },
+    {
+      "kind": "candidate",
+      "hit": "Seoul",
+      "against": "",
+      "urgent": "",
+      "similarity": 0.5286603243501766,
+      "topic": "서울을 찾는 해외 관광객의 경험과 지역 관광 정책을 분석한다.",
+      "learned": "",
+      "tone": "판정 유보"
+    },
+    {
+      "kind": "exclude",
+      "hit": "",
+      "against": "",
+      "urgent": "",
+      "similarity": 0.3600237341970455,
+      "topic": "South Korea's capital is changing its public transport network and services for commuters.",
+      "learned": "",
+      "tone": "판정 유보"
+    },
+    {
+      "kind": "review",
+      "hit": "",
+      "against": "",
+      "urgent": "sơ tán",
+      "similarity": 0.5424816488311979,
+      "topic": "Public safety risks and emergency responses affect residents and visitors in Seoul.",
+      "learned": "",
+      "tone": "판정 유보"
+    },
+    {
+      "kind": "candidate",
+      "hit": "Seoul",
+      "against": "",
+      "urgent": "",
+      "similarity": 0.63147085971643,
+      "topic": "서울을 찾는 해외 관광객의 경험과 지역 관광 정책을 분석한다.",
+      "learned": "",
+      "tone": "판정 유보"
+    },
+    {
+      "kind": "review",
+      "hit": "",
+      "against": "",
+      "urgent": "",
+      "similarity": 0.5597055502217283,
+      "topic": "South Korea's capital is changing its public transport network and services for commuters.",
+      "learned": "",
+      "tone": "판정 유보"
+    },
+    {
+      "kind": "candidate",
+      "hit": "Seoul",
+      "against": "",
+      "urgent": "",
+      "similarity": 0.36036130781119585,
+      "topic": "서울을 찾는 해외 관광객의 경험과 지역 관광 정책을 분석한다.",
+      "learned": "",
+      "tone": "판정 유보"
+    },
+    {
+      "kind": "review",
+      "hit": "",
+      "against": "",
+      "urgent": "",
+      "similarity": 0.3995589672564787,
+      "topic": "South Korea's capital is changing its public transport network and services for commuters.",
+      "learned": "",
+      "tone": "판정 유보"
+    },
+    {
+      "kind": "candidate",
+      "hit": "",
+      "against": "",
+      "urgent": "pemindahan",
+      "similarity": 0.6097123515700632,
+      "topic": "서울의 주거, 복지, 환경 등 도시 정책이 시민 생활에 미치는 영향을 살핀다.",
+      "learned": "",
+      "tone": "판정 유보"
+    }
+  ]
+}

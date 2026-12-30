@@ -308,8 +308,7 @@ export async function validateCustomerPortalToken(token: string): Promise<{
     };
   }
 
-  const url = new URL('/api/news', apiBaseUrl);
-  url.searchParams.set('limit', '1');
+  const url = new URL('/api/press/session', apiBaseUrl);
 
   try {
     const response = await fetchPortalUpstream(url, {
@@ -346,7 +345,8 @@ export async function validateCustomerPortalToken(token: string): Promise<{
 
 export async function proxyCustomerApiRequest(
   request: NextRequest,
-  upstreamPath: string
+  upstreamPath: string,
+  pressBody?: string
 ): Promise<NextResponse> {
   const session = await readCustomerPortalSession();
 
@@ -379,7 +379,12 @@ export async function proxyCustomerApiRequest(
   try {
     upstreamResponse = await fetchPortalUpstream(upstreamUrl, {
       cache: 'no-store',
-      headers: buildPortalUpstreamHeaders(session.token),
+      method: pressBody === undefined ? 'GET' : 'POST',
+      body: pressBody,
+      headers: {
+        ...buildPortalUpstreamHeaders(session.token),
+        ...(pressBody === undefined ? {} : { 'Content-Type':'application/json' }),
+      },
     });
   } catch (error: unknown) {
     return NextResponse.json(

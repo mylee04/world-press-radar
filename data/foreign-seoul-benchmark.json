@@ -1,0 +1,331 @@
+{
+  "profile": {
+    "name": "서울시 외신 모니터링 · 가상 평가 자료",
+    "keywords": ["서울", "Seoul", "首尔", "首爾", "ソウル", "Séoul", "Seúl", "โซล", "Xơ-un"],
+    "topics": [
+      "서울의 주거, 복지, 환경 등 도시 정책이 시민 생활에 미치는 영향을 살핀다.",
+      "South Korea's capital is changing its public transport network and services for commuters.",
+      "서울을 찾는 해외 관광객의 경험과 지역 관광 정책을 분석한다.",
+      "Public safety risks and emergency responses affect residents and visitors in Seoul."
+    ],
+    "exclusions": ["Seoul BBQ", "Seoul-born", "出身の俳優", "née à Séoul", "geboren in Seoul", "nacido en Seúl"],
+    "alerts": ["evacuation", "疏散", "避難", "évacuation", "Evakuierung", "evacuación", "อพยพ", "sơ tán", "pemindahan"]
+  },
+  "cases": [
+    {
+      "title": "Seoul grants first-time renters free legal advice on housing deposits",
+      "language": "en",
+      "expected": true,
+      "urgent": false,
+      "reason": "서울시의 주거 지원 정책을 직접 다룬다."
+    },
+    {
+      "title": "South Korea's capital will let commuters transfer from ferries to trains on one ticket",
+      "language": "en",
+      "expected": true,
+      "urgent": false,
+      "reason": "도시 이름 없이 한국 수도의 대중교통 환승 제도를 보도한다."
+    },
+    {
+      "title": "Seoul BBQ opens its second family restaurant in suburban Toronto",
+      "language": "en",
+      "expected": false,
+      "urgent": false,
+      "reason": "서울은 캐나다 식당 상호에만 등장한다."
+    },
+    {
+      "title": "A Seoul-born pianist records her first solo album in Vienna",
+      "language": "en",
+      "expected": false,
+      "urgent": false,
+      "reason": "연주자의 출생지만 서울이며 해외 음반 제작 소식이다."
+    },
+    {
+      "title": "Floodwater triggers evacuation of an underground shopping arcade in Seoul",
+      "language": "en",
+      "expected": true,
+      "urgent": true,
+      "reason": "서울 지하상가 침수와 대피가 진행 중이라 즉시 확인해야 한다."
+    },
+    {
+      "title": "首爾市將為海外旅客增設多語種旅遊諮詢站",
+      "language": "zh",
+      "expected": true,
+      "urgent": false,
+      "reason": "서울시의 외국인 관광 안내 정책을 번체자로 보도한다."
+    },
+    {
+      "title": "韩国首都计划把闲置办公楼改造成青年公寓",
+      "language": "zh",
+      "expected": true,
+      "urgent": false,
+      "reason": "한국 수도를 뜻하는 표현으로 청년 주택 계획을 소개한다."
+    },
+    {
+      "title": "成都新开一家名为“首尔街角”的韩式咖啡馆",
+      "language": "zh",
+      "expected": false,
+      "urgent": false,
+      "reason": "중국 청두 카페의 이름에만 서울이 들어간다."
+    },
+    {
+      "title": "釜山港新客運大樓下月開放",
+      "language": "zh",
+      "expected": false,
+      "urgent": false,
+      "reason": "부산항 시설 소식으로 서울과의 연관이 없다."
+    },
+    {
+      "title": "首尔地铁站内出现浓烟，乘客紧急疏散",
+      "language": "zh",
+      "expected": true,
+      "urgent": true,
+      "reason": "서울 지하철 역사 연기 발생과 승객 대피가 보도됐다."
+    },
+    {
+      "title": "ソウル市、伝統市場で外国人旅行者向けの手荷物配送を開始",
+      "language": "ja",
+      "expected": true,
+      "urgent": false,
+      "reason": "서울 전통시장 관광객 대상 시정 서비스를 다룬다."
+    },
+    {
+      "title": "韓国の首都で自転車専用レーンの整備が進む",
+      "language": "ja",
+      "expected": true,
+      "urgent": false,
+      "reason": "한국 수도의 자전거 교통망 확충을 언급한다."
+    },
+    {
+      "title": "ソウル出身の俳優が大阪で舞台に初挑戦",
+      "language": "ja",
+      "expected": false,
+      "urgent": false,
+      "reason": "배우의 출신지 외에는 서울과 관련 없는 오사카 공연이다."
+    },
+    {
+      "title": "札幌の地下街で避難訓練、店舗の従業員らが参加",
+      "language": "ja",
+      "expected": false,
+      "urgent": false,
+      "reason": "대피 표현이 있지만 삿포로의 훈련 소식이다."
+    },
+    {
+      "title": "韓国の首都でガス漏れ、周辺住民に避難指示",
+      "language": "ja",
+      "expected": true,
+      "urgent": true,
+      "reason": "서울을 간접 지칭하며 가스 누출에 따른 대피 명령을 알린다."
+    },
+    {
+      "title": "Séoul ouvre les bibliothèques municipales le dimanche dans cinq quartiers",
+      "language": "fr",
+      "expected": true,
+      "urgent": false,
+      "reason": "서울 시립도서관의 운영 확대 소식이다."
+    },
+    {
+      "title": "La capitale sud-coréenne teste des visites guidées gratuites pour les voyageurs étrangers",
+      "language": "fr",
+      "expected": true,
+      "urgent": false,
+      "reason": "한국 수도를 방문하는 외국인 관광객 대상 프로그램이다."
+    },
+    {
+      "title": "Une créatrice née à Séoul présente sa collection à Milan",
+      "language": "fr",
+      "expected": false,
+      "urgent": false,
+      "reason": "디자이너 출생지 외에는 서울과 무관한 밀라노 행사다."
+    },
+    {
+      "title": "La ville de Lyon prolonge ses lignes de tramway vers la banlieue",
+      "language": "fr",
+      "expected": false,
+      "urgent": false,
+      "reason": "주제는 교통이지만 프랑스 리옹에 한정된 기사다."
+    },
+    {
+      "title": "Un incendie impose l’évacuation d’un hôtel du centre de Séoul",
+      "language": "fr",
+      "expected": true,
+      "urgent": true,
+      "reason": "서울 도심 호텔 투숙객의 안전과 관련된 대피 상황이다."
+    },
+    {
+      "title": "Seoul fördert den Einbau von Aufzügen in älteren Wohnhäusern",
+      "language": "de",
+      "expected": true,
+      "urgent": false,
+      "reason": "서울시의 주거 접근성 개선 정책을 다룬다."
+    },
+    {
+      "title": "Die südkoreanische Hauptstadt erprobt günstigere Fahrkarten für Auszubildende",
+      "language": "de",
+      "expected": true,
+      "urgent": false,
+      "reason": "서울을 직접 쓰지 않고 한국 수도의 교통 요금 정책을 다룬다."
+    },
+    {
+      "title": "Ein Geiger, geboren in Seoul und aufgewachsen in Hamburg, geht auf Europatournee",
+      "language": "de",
+      "expected": false,
+      "urgent": false,
+      "reason": "연주자의 출생지만 서울이며 유럽 공연이 주제다."
+    },
+    {
+      "title": "Neue Wanderwege locken mehr Urlauber in den Schwarzwald",
+      "language": "de",
+      "expected": false,
+      "urgent": false,
+      "reason": "독일 관광지에 관한 기사다."
+    },
+    {
+      "title": "Hangrutsch in der südkoreanischen Hauptstadt zwingt Behörden zur Evakuierung eines Wohnblocks",
+      "language": "de",
+      "expected": true,
+      "urgent": true,
+      "reason": "한국 수도의 산사태로 주민 대피가 필요해졌다."
+    },
+    {
+      "title": "Seúl amplía el acceso gratuito al agua potable en sus parques",
+      "language": "es",
+      "expected": true,
+      "urgent": false,
+      "reason": "서울 공원의 공공시설 개선 사업이다."
+    },
+    {
+      "title": "La capital de Corea del Sur limita el paso de autobuses turísticos por los barrios históricos",
+      "language": "es",
+      "expected": true,
+      "urgent": false,
+      "reason": "한국 수도의 관광버스 통행 정책을 다룬다."
+    },
+    {
+      "title": "Un chef nacido en Seúl gana un concurso de cocina en Lima",
+      "language": "es",
+      "expected": false,
+      "urgent": false,
+      "reason": "요리사의 출생지 외에는 서울과 무관한 대회다."
+    },
+    {
+      "title": "Bogotá anuncia un simulacro de evacuación en sus estaciones de autobús",
+      "language": "es",
+      "expected": false,
+      "urgent": false,
+      "reason": "교통과 대피 표현이 있지만 콜롬비아의 훈련이다."
+    },
+    {
+      "title": "Una fuga química obliga a la evacuación de dos escuelas en Seúl",
+      "language": "es",
+      "expected": true,
+      "urgent": true,
+      "reason": "서울 학교 두 곳의 학생 안전과 직결된 상황이다."
+    },
+    {
+      "title": "กรุงโซลเพิ่มจุดพักสำหรับนักท่องเที่ยวสูงอายุในย่านการค้า",
+      "language": "th",
+      "expected": true,
+      "urgent": false,
+      "reason": "서울 상업 지구의 고령 관광객 편의시설을 다룬다."
+    },
+    {
+      "title": "เมืองหลวงของเกาหลีใต้เตรียมลดค่าโดยสารรถไฟใต้ดินให้ครอบครัวรายได้น้อย",
+      "language": "th",
+      "expected": true,
+      "urgent": false,
+      "reason": "한국 수도의 저소득층 지하철 요금 지원책이다."
+    },
+    {
+      "title": "ร้านอาหารเกาหลีชื่อโซลการ์เดนเปิดสาขาใหม่ที่เชียงใหม่",
+      "language": "th",
+      "expected": false,
+      "urgent": false,
+      "reason": "치앙마이 소재 식당 상호에만 서울이 등장한다."
+    },
+    {
+      "title": "กรุงเทพฯ เปิดเส้นทางเรือท่องเที่ยวสายใหม่ช่วงสุดสัปดาห์",
+      "language": "th",
+      "expected": false,
+      "urgent": false,
+      "reason": "방콕 관광 선박 노선으로 서울과 무관하다."
+    },
+    {
+      "title": "กรุงโซลประกาศอพยพประชาชนริมแม่น้ำหลังฝนตกหนัก",
+      "language": "th",
+      "expected": true,
+      "urgent": true,
+      "reason": "서울 하천 주변 주민에게 호우 대피 지시가 내려졌다."
+    },
+    {
+      "title": "Seoul mở thêm trung tâm tư vấn việc làm cho thanh niên",
+      "language": "vi",
+      "expected": true,
+      "urgent": false,
+      "reason": "서울의 청년 취업 지원 정책을 소개한다."
+    },
+    {
+      "title": "Thủ đô Hàn Quốc thử nghiệm hệ thống chỉ đường bằng nhiều ngôn ngữ tại các ga tàu",
+      "language": "vi",
+      "expected": true,
+      "urgent": false,
+      "reason": "한국 수도의 다국어 교통 안내 체계에 관한 보도다."
+    },
+    {
+      "title": "Tiệm bánh mang tên Seoul ra mắt thực đơn mới tại Đà Nẵng",
+      "language": "vi",
+      "expected": false,
+      "urgent": false,
+      "reason": "다낭 제과점의 상호에만 서울이 등장한다."
+    },
+    {
+      "title": "Hà Nội mở rộng mạng lưới xe đạp công cộng quanh các trường đại học",
+      "language": "vi",
+      "expected": false,
+      "urgent": false,
+      "reason": "하노이의 공공자전거 정책이다."
+    },
+    {
+      "title": "Cháy chợ tại thủ đô Hàn Quốc, hàng trăm người phải sơ tán",
+      "language": "vi",
+      "expected": true,
+      "urgent": true,
+      "reason": "한국 수도의 시장 화재로 다수가 대피했다."
+    },
+    {
+      "title": "Seoul memperkenalkan pas muzium untuk pelancong asing",
+      "language": "ms",
+      "expected": true,
+      "urgent": false,
+      "reason": "서울의 외국인 관광객 대상 문화시설 이용 제도다."
+    },
+    {
+      "title": "Ibu negara Korea Selatan menambah laluan pejalan kaki berhampiran sekolah",
+      "language": "ms",
+      "expected": true,
+      "urgent": false,
+      "reason": "서울을 간접 지칭하며 통학로 개선 사업을 다룬다."
+    },
+    {
+      "title": "Kafe Seoul Street di Johor Bahru mula menjual pencuci mulut baharu",
+      "language": "ms",
+      "expected": false,
+      "urgent": false,
+      "reason": "조호르바루의 카페 상호에 서울 명칭이 들어간 경우다."
+    },
+    {
+      "title": "Pulau Pinang perkenal perkhidmatan bas percuma ke pantai",
+      "language": "ms",
+      "expected": false,
+      "urgent": false,
+      "reason": "말레이시아 페낭의 교통 소식을 다룬다."
+    },
+    {
+      "title": "Banjir kilat di ibu negara Korea Selatan memaksa pemindahan penduduk",
+      "language": "ms",
+      "expected": true,
+      "urgent": true,
+      "reason": "한국 수도의 돌발 홍수와 주민 대피 소식이다."
+    }
+  ]
+}

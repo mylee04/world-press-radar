@@ -75,6 +75,7 @@ export function CustomerAccessPanel({
             Clear token
           </button>
           <Link href="/dashboard/">Go to Dashboard</Link>
+          <a href="/monitor/match/">기관별 기사 선별</a>
           <Link href="/benchmark/">Open Benchmark</Link>
         </div>
         <div className="muted">

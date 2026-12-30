@@ -1,0 +1,216 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import type { IncomingMessage } from 'node:http';
+import { collectForeignRss } from './foreign-rss';
+import { readEntry, type Article } from './foreign-monitor';
+import { readNewsArticlesForApi } from './news-api-store';
+import { embed } from './press-vectors';
+import { choices, parseCriteria, scoreRows, screeningTexts, type Choice, type Screened, type Watch } from './press-match';
+
+type Policy = {
+  tokenHash:string; roles:Set<'read'|'admin'>; tenant:string|null; maxLimit:number;
+  allowedCountries?:string[]; allowedSources?:string[]; allowedLanguages?:string[]; allowedSections?:string[];
+};
+const delay=15*60_000;
+const retention=7*86400000;
+const maxRows=200;
+const watchers=new Map<string,Promise<void>>();
+const folder=()=>resolve(process.env.WPR_STATE_DIR || '.wpr-state','press-monitor');
+function fingerprint(p:Policy) {
+  return createHash('sha256').update(JSON.stringify([p.tokenHash,p.tenant,[...p.roles].sort(),
+    p.allowedCountries,p.allowedLanguages,p.allowedSections,p.allowedSources,p.maxLimit])).digest('hex');
+}
+export function rssAllowed(p:Policy) {
+  return p.roles.has('admin') && ![p.allowedCountries,p.allowedSources,p.allowedLanguages,p.allowedSections].some(a=>a?.length);
+}
+function path(p:Policy){return resolve(folder(),fingerprint(p)+'.json');}
+function save(p:Policy, watches:Watch[]){
+  mkdirSync(folder(),{recursive:true,mode:0o700});
+  const filename=path(p);
+  const tmp=filename+'.'+randomUUID()+'.tmp';
+  writeFileSync(tmp,JSON.stringify(watches),{mode:0o600,flag:'wx'});
+  renameSync(tmp,filename);
+}
+function load(p:Policy):Watch[] {
+  let watches:Watch[];
+  try { watches=JSON.parse(readFileSync(path(p),'utf8')); }
+  catch(err){if ((err as NodeJS.ErrnoException).code==='ENOENT') return []; throw err;}
+  let pruned=false;
+  for(const w of watches){
+    const before=w.rows.length;
+    w.rows=w.rows.filter(row=>Date.parse(row.at)>=Date.now()-retention);
+    if(w.rows.length!==before){w.trimmed=true; pruned=true;}
+  }
+  if(pruned) save(p,watches);
+  return watches;
+}
+function view(p:Policy, id:string){
+  const watches=load(p);
+  const selected=watches.find(w=>w.id===id) || watches[0];
+  return {
+    rss:rssAllowed(p),
+    list:watches.map(w=>({id:w.id,name:w.criteria.name,auto:w.auto,input:w.input,running:watchers.has(w.id),error:w.error})),
+    watch:selected?{...selected,running:watchers.has(selected.id)}:null,
+  };
+}
+let rssCache:{at:number; pending:ReturnType<typeof collectForeignRss>}|undefined;
+async function source(p:Policy,w:Watch){
+  if(w.input==='rss') {
+    if(!rssAllowed(p)) throw Error('RSS 접근 범위를 확인하세요.');
+    if(!rssCache || Date.now()-rssCache.at>5*60_000) rssCache={at:Date.now(),pending:collectForeignRss()};
+    const {items,feeds}=await rssCache.pending;
+    if(!items.length) throw Error('RSS 수집 실패');
+    return {items, feeds, partial:feeds.some(f=>f.status!=='ok')};
+  }
+  const result=await readNewsArticlesForApi({
+    sourceNames:p.allowedSources, countries:p.allowedCountries, sections:p.allowedSections,
+    languages:p.allowedLanguages, hours:24, limit:Math.min(p.maxLimit,200),
+  });
+  if(result.storage!=='postgres') throw Error('DB 조회 실패');
+  return {items:result.items, feeds:[], partial:!!result.hasMore};
+}
+
+// Keep title, link and scope metadata only. The snippet is used in memory for the current scoring pass.
+export function retainRows(fresh:Screened[],prior:Screened[]){
+  const existing=new Map(prior.map(r=>[r.article.url,r]));
+  const decisions=prior.filter(r=>r.decisions.length);
+  const fixed=new Set(decisions.map(r=>r.article.url));
+  const newItems=fresh.filter(r=>!fixed.has(r.article.url)).map(r=>({
+    ...r,at:existing.get(r.article.url)?.at || r.at,article:{...r.article,snippet:''}
+  }));
+  const latest=new Set(newItems.map(r=>r.article.url));
+  const candidates=newItems.filter(r=>r.match.kind!=='exclude');
+  // Keep a small rotating sample of negatives for omission review.
+  const sampling=newItems.filter(r=>r.match.kind==='exclude');
+  const sample=sampling.length ? Array.from({length:Math.min(sampling.length,5)},(_,i)=>
+    sampling[(Math.floor(Date.now()/delay)+i)%sampling.length]) : [];
+  const old=prior.filter(r=>!fixed.has(r.article.url)&&!latest.has(r.article.url)&&r.match.kind!=='exclude');
+  const rows=[...decisions,...candidates,...old,...sample];
+  return { rows:rows.slice(0,maxRows), trimmed:rows.length>maxRows };
+}
+async function run(p:Policy,w:Watch) {
+  const at=new Date().toISOString();
+  let message=w.input==='news'?'기사 DB 조회 실패. 기존 결과를 유지합니다.':'RSS 조회 실패. 기존 결과를 유지합니다.';
+  try {
+    const data=await source(p,w);
+    const articles=new Map<string,Article>();
+    for(const item of data.items) {
+      const parsed=readEntry(item);
+      if (parsed) articles.set(parsed.article.url,parsed.article);
+    }
+    const batch=[...articles.values()];
+    message='의미 모델 연결 실패. 기존 결과를 유지합니다.';
+    const {vectors,model}=await embed(screeningTexts(w.criteria,batch,w.rows));
+    const fresh=scoreRows(w.criteria,batch,vectors,model,w.rows,at);
+    const matched=fresh.filter(r=>r.match.kind!=='exclude').length;
+    // Re-read after async work to avoid overwriting decisions or restoring removed profiles.
+    const all=load(p);
+    const current=all.find(other=>other.id===w.id);
+    if(!current) return;
+    const next=retainRows(fresh,current.rows);
+    current.rows=next.rows;
+    current.trimmed=next.trimmed||current.trimmed;
+    current.scan={at,model,input:batch.length,matched,excluded:batch.length-matched,
+      feeds:data.feeds,partial:data.partial||batch.length<data.items.length};
+    current.lastAttempt=at;
+    delete current.error;
+    save(p,all);
+  } catch {
+    const all=load(p);
+    const current=all.find(other=>other.id===w.id);
+    if(current){current.lastAttempt=at;current.error=message;save(p,all);}
+  }
+}
+function begin(p:Policy,w:Watch) {
+  if(watchers.has(w.id)) return;
+  const task=run(p,w).catch(()=>console.error('[press-monitor] failed to persist scan')).finally(()=>watchers.delete(w.id));
+  watchers.set(w.id,task);
+}
+export function startMonitoring(policies:Policy[]) {
+  const tick=()=>{
+    for(const p of policies) {
+      if(!p.roles.has('read')) continue;
+      try {
+        for(const w of load(p)) if(w.auto && (!w.lastAttempt || Date.now()-Date.parse(w.lastAttempt)>=delay)) begin(p,w);
+      } catch { console.error('[press-monitor] cannot read profile settings'); }
+    }
+  };
+  tick();
+  setInterval(tick,60_000).unref();
+}
+class BadRequest extends Error {}
+async function readCommand(req:IncomingMessage){
+  if(!/^application\/json(?:;|$)/i.test(req.headers['content-type']||'')) throw new BadRequest('JSON 요청이 필요합니다.');
+  const parts:Buffer[]=[];
+  let size=0;
+  for await(const part of req) {
+    size+=part.length;
+    if(size>450000) throw new BadRequest('요청이 너무 큽니다.');
+    parts.push(part);
+  }
+  try {
+    const body=JSON.parse(Buffer.concat(parts).toString('utf8'));
+    if(!body||typeof body!=='object') throw Error();
+    return body;
+  } catch {throw new BadRequest('요청 형식을 확인하세요.');}
+}
+export async function pressRequest(req:IncomingMessage,p:Policy,url:URL) {
+  try {
+    if(req.method==='GET') return {status:200,body:view(p,url.searchParams.get('id')||'')};
+    const q=await readCommand(req);
+    if(q.action==='screen') {
+      let criteria;
+      try {criteria=parseCriteria(q.criteria);}catch(e){throw new BadRequest((e as Error).message);}
+      if(!Array.isArray(q.titles)||!q.titles.length||q.titles.length>100||
+        q.titles.some((t:unknown)=>typeof t!=='string'||!t.trim()||t.length>1000))
+        throw new BadRequest('제목은 최대 100건, 건당 1,000자까지 가능합니다.');
+      const batch:Article[]=q.titles.map((title:string)=>({
+        title,snippet:'',source:'',sourceCountry:'',country:'',url:'',publicationDatetime:'',language:''
+      }));
+      try {
+        const {vectors,model}=await embed(screeningTexts(criteria,batch,[]));
+        const at=new Date().toISOString();
+        const matches=scoreRows(criteria,batch,vectors,model,[],at).map(row=>row.match);
+        return {status:200,body:{matches,model,at}};
+      } catch {return {status:503,body:{message:'제목 분석 실패. 의미 모델 연결을 확인하세요.'}};}
+    }
+    const all=load(p);
+    let current=all.find(w=>w.id===q.id);
+    let scan=false;
+    if(q.action==='create'){
+      if(all.length>=10) throw new BadRequest('프로필은 최대 10개입니다.');
+      let criteria;
+      try {criteria=parseCriteria(q.criteria);}catch(e){throw new BadRequest((e as Error).message);}
+      if(q.input!=='news'&&!(q.input==='rss'&&rssAllowed(p))) throw new BadRequest('사용할 수 없는 자료입니다.');
+      if(all.some(w=>w.criteria.name===criteria.name)) throw new BadRequest('이미 등록된 이름입니다.');
+      current={id:randomUUID(),criteria,input:q.input,auto:q.auto===true,revision:1,rows:[]};
+      all.unshift(current);scan=true;
+    }else{
+      if(!current) throw new BadRequest('프로필을 다시 선택하세요.');
+      if(q.action==='remove'){
+        all.splice(all.indexOf(current),1);
+      }else if(q.action==='auto'){
+        current.auto=q.auto===true;
+      }else if(q.action==='run'){
+        if(current.lastAttempt && Date.now()-Date.parse(current.lastAttempt)<30_000)
+          throw new BadRequest('수동 재조회는 30초 간격으로 가능합니다.');
+        scan=true;
+      }else if(q.action==='decision'){
+        const row=current.rows.find(row=>row.article.url===q.url && row.at===q.at);
+        if(!row || row.decisions.length!==q.version) throw new BadRequest('검수 기록이 바뀌었습니다. 새로고침 후 다시 확인하세요.');
+        if(typeof q.choice!=='string'||!Object.hasOwn(choices,q.choice)||
+          typeof q.reviewer!=='string'||!q.reviewer.trim()||q.reviewer.length>50||
+          typeof q.reason!=='string'||q.reason.length>300||row.decisions.length>=20)
+          throw new BadRequest('검수자와 판정 내용을 확인하세요. 건당 기록 한도는 20회입니다.');
+        row.decisions.push({choice:q.choice as Choice,reviewer:q.reviewer.trim(),reason:q.reason.trim(),at:new Date().toISOString()});
+      }else throw new BadRequest('지원하지 않는 요청입니다.');
+    }
+    if(q.action!=='run') save(p,all);
+    if(scan) begin(p,current);
+    return {status:200,body:view(p,current.id)};
+  } catch(e){
+    if(e instanceof BadRequest) return {status:400,body:{message:e.message}};
+    return {status:500,body:{message:'프로필 저장소를 확인하세요.'}};
+  }
+}
