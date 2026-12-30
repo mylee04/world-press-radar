@@ -16,6 +16,7 @@ export type Brief = {
 type Desk = {schedule:Schedule; since:number; revision:number; reports:Brief[]};
 export type BriefWatch = Watch & {desk?:Desk};
 export type Board = Pick<Desk,'schedule'|'revision'> & {
+  since?:number;
   generating?:boolean; summaryAvailable?:boolean;
   daily?:{entries:Entry[];overview:string;issue:Issue;partial:boolean;approvedTime:number};
   cards:Pick<Brief,'key'|'status'>[]; selected?:Brief; target?:Target;
@@ -161,7 +162,7 @@ export function briefCommand(w:BriefWatch,q:Record<string,unknown>,now:number,ta
     issue:{...pm.issue,start:am.issue.start},partial:am.partial||pm.partial,
     approvedTime:Math.max(am.approvedAt!,pm.approvedAt!),
   }:undefined;
-  return {daily,schedule:d.schedule,revision:d.revision,cards:d.reports.map(({key,status})=>({key,status})),selected,target};
+  return {since:d.since,daily,schedule:d.schedule,revision:d.revision,cards:d.reports.map(({key,status})=>({key,status})),selected,target};
 }
 
 // Only reviewed content leaves the desk. A retry of the same approval keeps its idempotency key.

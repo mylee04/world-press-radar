@@ -1,0 +1,31 @@
+.fm .br-import {margin: 16px 0; padding: clamp(14px,3vw,20px); border-radius: 14px; border: 1px solid var(--line); background: white}
+.br-import > summary {font-size: 16px}
+.br-import > summary span {display: inline-block; color: var(--teal); font-size: 13px; margin-left: 6px}
+.fm .br-import p,.br-import .br-by {font-size: 13px; color: var(--muted); margin: 6px 0}
+.fm .br-import p.br-notice,.fm .br-import [role=alert] {color: var(--warn)}
+.br-import .br-file,.br-import .br-numbers,.br-import .br-actions,.br-import .br-tags {display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px}
+.br-import .br-file {align-items: end; margin: 12px 0}
+.br-import .br-file label {flex: 1 1 230px}
+.br-import .br-numbers {background: var(--shade); padding: 10px 12px; border-radius: 9px; font-size: 14px}
+.br-import .br-numbers b,.br-import .br-by strong {color: var(--teal)}
+.br-import .br-by strong {margin-left: 8px}
+.br-import .br-filters {display: grid; grid-template-columns: 1fr 1fr 130px auto; align-items: end; gap: 10px; margin-top: 12px}
+.br-import .br-actions {margin-top: 10px}
+.fm .br-import button {min-height: 36px; padding: 7px 11px; font-size: 13px}
+.br-import .br-actions .fm-primary {margin-left: auto}
+.br-import .br-entry {border-top: 1px solid var(--line); padding: 10px 0; margin-top: 10px}
+.br-import h4 {margin: 4px 0 9px; font-size: 16px}
+.br-import .br-context {display: grid; grid-template-columns: minmax(116px,22%) 1fr; align-items: baseline; gap: 8px; margin-bottom: 7px; font-size: 13px}
+.br-import .br-context small {display: block; font-weight: 400; font-size: 12px; color: var(--muted)}
+.br-import .br-tags {gap: 5px}
+.br-import .br-tags span {background: var(--shade); border-radius: 6px; padding: 4px 7px}
+.br-import .br-tags .br-important {background: #ffeedb; color: #7e371e}
+.br-import .br-entry details {font-size: 13px; margin-top: 10px}
+.fm .br-import .br-links {margin: 14px 0 0}
+@media(max-width: 690px) {
+ .br-import .br-filters {grid-template-columns: 1fr 1fr}
+ .br-import .br-context {grid-template-columns: 1fr; gap: 3px}
+ .br-import .br-actions .fm-primary {flex-basis: 100%}
+ .br-import .br-actions {gap: 6px}
+ .fm .br-import button {padding-inline: 8px}
+}

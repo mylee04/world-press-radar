@@ -89,7 +89,7 @@ function Results({watch,local,busy,decide,openDesk,demo=false,pendingBrief,trend
   const rows=inEdition(edition);
   const pending=rows.filter(isPending);
   const chosen=rows.filter(selectedRow);
-  const alerts=rows.filter(isAlert);
+  const alerts=rows.filter(r=>isAlert(r)&&!watch.riskSummary?.dismissed.includes(r.article.url));
   const reviewed=rows.filter(r=>lastChoice(r)!=='reset');
   const reviewedProposals=reviewed.filter(r=>r.match.kind!=='exclude');
   const reviewedExcluded=reviewed.filter(r=>r.match.kind==='exclude');
@@ -130,6 +130,10 @@ function Results({watch,local,busy,decide,openDesk,demo=false,pendingBrief,trend
         </label>
         <span>보관 중인 기사에만 적용합니다. 전국 매체의 지역 보도는 모든 권역에서 확인하세요.</span>
       </div>}
+      {!demo&&!local&&watch.riskSummary&&<p className="fm-line">
+        <a href={'/monitor/risk/?profile='+encodeURIComponent(watch.id)}>위험 검수 대기 {watch.riskSummary.pending}건 보기</a>
+        <small>이 프로필의 전체 보관 기사 기준</small>
+      </p>}
       {domestic && <PressAlerts watch={watch} local={local} demo={demo}/>}
       {domestic && <PressTrends watch={watch} trends={local?undefined:trends} demo={demo}/>}
       {!domestic && alerts.length>0 && <div className="pm-alert-strip" role="status">
@@ -378,7 +382,7 @@ function Panel({open,domestic,demo=false}:{open:(draft:Draft)=>void;domestic:boo
             {visibleLabels.map(k=><p key={k}><b>{labels[k]}</b>　{watch.criteria[k]?.join(' / ')||'없음'}</p>)}
             {!local&&<><p>프로필별 최대 7일, 200건 보관 · 같은 접근 토큰을 쓰는 담당자끼리 공유합니다.</p>
               <button disabled={working} onClick={()=>{
-                if(window.confirm('이 프로필과 판정 기록, 보고서, 전송 예약 및 연결된 정책·홍보 분석을 모두 삭제할까요?'))void reload('',{action:'remove',id:watch.id});
+                if(window.confirm('이 프로필과 판정 기록, 위험 검수 기록과 전용 검색 조건, 보고서, 전송 예약 및 연결된 정책·홍보 분석을 모두 삭제할까요?'))void reload('',{action:'remove',id:watch.id});
               }}>프로필 삭제</button></>}
           </details>
         </div>

@@ -108,3 +108,12 @@ bun test lib/press-match.test.ts lib/foreign-rss.test.ts lib/domestic-*.test.ts
 bun scripts/evaluate-domestic.ts
 bun scripts/evaluate-press-match.ts
 ```
+
+## 위험 보도 검수와 수집·발행 점검
+
+- `/monitor/risk/`는 동일한 고객 권한으로 보관 중인 국내·외 선별 프로필을 조회한다. 브라우저에서 열린 파일이나 다른 계정의 기록은 섞지 않는다. 제목과 선별 단서로 검토 대상을 제안한다. 한국어·영어 중심의 규칙이며 중요 단서와 우선순위는 보도 내용의 진위 또는 위법성을 뜻하지 않는다. 같은 프로필에서 정규화한 URL 또는 24시간 내 정규화한 동일 제목 기준으로 묶는다.
+- 검수자는 담당자·기한을 지정하거나 대상 불일치, 위험 없음, 대응 필요 중 하나로 판정하고 근거를 남긴다. 같은 프로필·기사의 대상 불일치와 위험 없음은 주의 알림에서 제외한다. 일반 선별 판정 변경 시 위험 검수를 다시 열고, 기사 제목·발행 시각이 달라지면 기존 판정을 승계하지 않는다. 기사 선정, 보고서 승인, 학습용 피드백은 독립적이다. 검수자와 담당자 이름은 직접 입력하며 개별 사용자 인증이나 메시지 발송을 수행하지 않는다.
+- `/api/press?scope=risk`에서 GET 또는 POST의 `action=risk`와 `op=open|review|saveFilter|removeFilter`로 처리한다. 프로필별 기존 보관 한도(최초 관찰부터 7일, 200건)를 공유한다. 기사별 최대 20회, 저장 조건은 권한별 최대 10개다. 전체 프로필 조건은 마지막 프로필 삭제 시 함께 삭제된다. CSV는 검색 결과의 기사별 최신 상태를 담고 검수자, 메모와 본문을 제외한다.
+- 조회 수는 기능 적용 후 기록한 최근 24시간의 완료·일부 수집·실패 횟수(최대 120회)다. 자동 선별 후 30분이 지나면 점검 대상으로 표시한다. 대시보드의 대상 불일치 분모는 현재 보관한 후보 중 최종 판정이 있는 기사 수다. 전체 뉴스의 오탐률·누락률 또는 가동률로 해석하지 않는다.
+- 국내 선별의 수집·발행 점검은 매체별 수집 예외, 자동 준비 이후 회차 누락과 마감 경과, 요약·검수·전송 상태를 구분한다. 수신 서버 접수는 담당자 열람을 증명하지 않는다.
+- [Business Radar 공개 SDK의 기사·피드백 정의](https://github.com/businessradar/businessradar-sdk-typescript/blob/main/src/resources/news/articles/articles.ts)와 [페이지 형식](https://github.com/businessradar/businessradar-sdk-typescript/blob/main/src/core/pagination.ts)을 참고했다. 별도 파일 검토 도구는 사용 권한이 있는 JSON 목록을 이 탭에서만 처리한다. 기사 ID와 판정 값만 내려받을 수 있다. 공급사 API 호출, 원문 수집, 피드백 전송, 공급사의 모델 또는 데이터 사용은 포함하지 않는다.

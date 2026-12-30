@@ -27,7 +27,10 @@ export function PressAlerts({watch,local,demo=false}:Props) {
   const [snapshot,setSnapshot] = useState<AlertState | null>(null);
   const history = useRef<AlertState | null>(null);
   const notice = useRef<Notification | null>(null);
-  const groups = useMemo(()=>groupAlerts(watch.rows),[watch.rows]);
+  const groups = useMemo(()=>{
+    const dismissed=new Set(watch.riskSummary?.dismissed);
+    return groupAlerts(watch.rows.filter(r=>!dismissed.has(r.article.url)));
+  },[watch.rows,watch.riskSummary]);
   const listId = useId();
   const live = !local && !demo;
   const fresh = snapshot?.id === watch.id ? snapshot.fresh : undefined;

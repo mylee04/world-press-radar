@@ -6,6 +6,7 @@ import { defaultSchedule, issueFor, latestPrepared, nextIssue, type Issue, type 
 import { kst } from '@/lib/foreign-monitor';
 import { semanticInput, type Watch } from '@/lib/press-match';
 import { pressInsights } from '@/lib/press-insights';
+import { PressReadiness } from './press-readiness';
 import { PressSummary } from './press-summary';
 import { outline } from '@/lib/press-overview';
 import demoSuggestions from '@/data/domestic-summary-preview.json';
@@ -137,6 +138,7 @@ export function PressBriefings({watch,demo,local,send,pending}:Props) {
     op==='approve'?'승인했습니다. 아래에서 문서를 확인하세요.':'초안을 저장했습니다.');
   const content=b&&editing;
   return <>
+    <PressReadiness watch={watch} board={board} demo={demo} local={local}/>
     <section className="pb" aria-label="조간·석간 보고서">
       <div className="fm-line pb-top">
         <h2>조간·석간 보고서</h2>

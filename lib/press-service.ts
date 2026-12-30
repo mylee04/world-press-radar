@@ -13,10 +13,11 @@ import { canSummarize, parseSummaryRequest, startSummary, summarizing, type Summ
 import { pruneTrend, trendView, updateTrend, type TrendWatch } from './press-trends';
 import { acceptable, articleKey, collectStudy, createStudy, decideStudy, pruneStudies, queries, studiesFor,
   useTitle, type AnalysisBoard, type Study, type StudyWatch } from './press-analysis';
+import { pruneRisks, recordRiskRun, riskCommand, riskSummary, type RiskWatch } from './press-risk';
 import { embed } from './press-vectors';
 import { choices, semanticInput, parseCriteria, scoreRows, screeningTexts, type Choice, type Screened, type Watch } from './press-match';
 
-type StoredWatch = BriefWatch & TrendWatch & StudyWatch;
+type StoredWatch = BriefWatch & TrendWatch & StudyWatch & RiskWatch;
 type Policy = {
   tokenHash:string; roles:Set<'read'|'admin'>; tenant:string|null; maxLimit:number;
   allowedCountries?:string[]; allowedSources?:string[]; allowedLanguages?:string[]; allowedSections?:string[];
@@ -52,6 +53,7 @@ function load(p:Policy):StoredWatch[] {
     if(pruneTrend(w,Date.now())) pruned=true;
     const before=w.rows.length;
     w.rows=w.rows.filter(row=>Date.parse(row.at)>=Date.now()-retention);
+    if(pruneRisks(w,Date.now()))pruned=true;
     if(w.rows.length!==before){w.trimmed=true; pruned=true;}
   }
   if(pruned) save(p,watches);
@@ -68,7 +70,7 @@ function view(p:Policy, id:string,scope:string|null){
     rss:rssAllowed(p),
     trends:scope==='kr'?watches.map(w=>trendView(w,Date.now())):undefined,
     list:watches.map(w=>({id:w.id,name:w.criteria.name,auto:w.auto,input:w.input,running:watchers.has(w.id),error:w.error})),
-    watch:selected?{...selected,desk:undefined,trend:undefined,studies:undefined,running:watchers.has(selected.id)}:null,
+    watch:selected?{...selected,desk:undefined,trend:undefined,studies:undefined,riskBook:undefined,riskSummary:riskSummary(selected),running:watchers.has(selected.id)}:null,
   };
 }
 let rssCache:{at:number; pending:ReturnType<typeof collectForeignRss>}|undefined;
@@ -100,13 +102,20 @@ async function source(p:Policy,w:BriefWatch){
 }
 
 // Keep title, link and scope metadata only. The snippet is used in memory for the current scoring pass.
-export function retainRows(fresh:Screened[],prior:Screened[]){
+export function retainRows(fresh:Screened[],prior:Screened[],reviewed=new Set<string>()){
   const existing=new Map(prior.map(r=>[r.article.url,r]));
-  const decisions=prior.filter(r=>r.decisions.length);
+  const incoming=new Map(fresh.map(r=>[r.article.url,r.article]));
+  const unchanged=(a:Article,b:Article)=>a.title===b.title && a.publicationDatetime===b.publicationDatetime;
+  const decisions=prior.filter(r=>{
+    const next=incoming.get(r.article.url);
+    return (r.decisions.length||reviewed.has(r.article.url)) && (!next||unchanged(next,r.article));
+  });
   const fixed=new Set(decisions.map(r=>r.article.url));
-  const newItems=fresh.filter(r=>!fixed.has(r.article.url)).map(r=>({
-    ...r,at:existing.get(r.article.url)?.at || r.at,article:{...r.article,snippet:''}
-  }));
+  const newItems=fresh.filter(r=>!fixed.has(r.article.url)).map(r=>{
+    const old=existing.get(r.article.url);
+    const at=old&&unchanged(r.article,old.article)?old.at:r.at;
+    return {...r,at,article:{...r.article,snippet:''}};
+  });
   const latest=new Set(newItems.map(r=>r.article.url));
   const candidates=newItems.filter(r=>r.match.kind!=='exclude')
     .sort((a,b)=>Number(!!b.match.urgent)-Number(!!a.match.urgent) ||
@@ -142,13 +151,14 @@ async function run(p:Policy,w:Watch) {
     const current=all.find(other=>other.id===w.id);
     if(!current) return;
     const previous=current.rows;
-    const next=retainRows(fresh,previous);
+    const next=retainRows(fresh,previous,new Set(current.riskBook?.cases.map(c=>c.url)));
     current.rows=next.rows;
     current.trimmed=next.trimmed||current.trimmed;
     current.scan={at,model,input:batch.length,matched,excluded:batch.length-matched,
       feeds:data.feeds,partial:data.partial||batch.length<data.items.length};
     current.lastAttempt=at;
     delete current.error;
+    recordRiskRun(current,Date.now(),true);
     if(studies.length){
       const suppressed=new Set(previous.filter(r=>!acceptable(r)).map(articleKey));
       const permitted=fresh.filter(r=>!suppressed.has(articleKey(r)));
@@ -165,7 +175,7 @@ async function run(p:Policy,w:Watch) {
   } catch {
     const all=load(p);
     const current=all.find(other=>other.id===w.id);
-    if(current){current.lastAttempt=at;current.error=message;save(p,all);}
+    if(current){current.lastAttempt=at;current.error=message;recordRiskRun(current,Date.now(),false);save(p,all);}
   }
 }
 function suggest(p:Policy,id:string,b:Brief,request:SummaryRequest={}){
@@ -282,6 +292,15 @@ function analysisRequest(p:Policy,q:Record<string,unknown>,all:StoredWatch[]):An
       at:w.scan?.at,retained:w.rows.length,trimmed:w.trimmed,running:watchers.has(w.id),
       failed:!!w.error,partial:!!w.scan?.partial}))};
 }
+function riskRequest(p:Policy,q:Record<string,unknown>){
+  const all=load(p);
+  const watches=all.filter(w=>!['rss','kr'].includes(w.input)||rssAllowed(p));
+  let board;
+  try{board=riskCommand(watches,q,Date.now());}catch(e){throw new BadRequest((e as Error).message);}
+  if(q.op!=='open')save(p,all);
+  for(const profile of board.profiles)profile.running=watchers.has(profile.id);
+  return {status:200,body:board};
+}
 async function readCommand(req:IncomingMessage){
   if(!/^application\/json(?:;|$)/i.test(req.headers['content-type']||'')) throw new BadRequest('JSON 요청이 필요합니다.');
   const parts:Buffer[]=[];
@@ -300,6 +319,7 @@ async function readCommand(req:IncomingMessage){
 export async function pressRequest(req:IncomingMessage,p:Policy,url:URL) {
   try {
     const scope=url.searchParams.get('scope');
+    if(req.method==='GET' && scope==='risk')return riskRequest(p,{op:'open'});
     if(req.method==='GET' && scope==='analysis')
       return {status:200,body:analysisRequest(p,{op:'open'},load(p))};
     if(req.method==='GET' && scope==='kr' && url.searchParams.get('coverage')==='1') {
@@ -311,6 +331,10 @@ export async function pressRequest(req:IncomingMessage,p:Policy,url:URL) {
     }
     if(req.method==='GET') return {status:200,body:view(p,url.searchParams.get('id')||'',scope)};
     const q=await readCommand(req);
+    if(scope==='risk'||q.action==='risk'){
+      if(q.action!=='risk'||scope!=='risk')throw new BadRequest('위험 검수 범위를 확인하세요.');
+      return riskRequest(p,q);
+    }
     if(q.action==='analysis'||scope==='analysis'){
       if(q.action!=='analysis'||scope!=='analysis')throw new BadRequest('분석 범위를 확인하세요.');
       return {status:200,body:analysisRequest(p,q,load(p))};
@@ -372,6 +396,11 @@ export async function pressRequest(req:IncomingMessage,p:Policy,url:URL) {
       if(!current) throw new BadRequest('프로필을 다시 선택하세요.');
       if(q.action==='remove'){
         all.splice(all.indexOf(current),1);
+        const shared=current.riskBook?.filters.filter(f=>!f.profile);
+        if(all[0]&&shared?.length){
+          const dest=all[0].riskBook??={filters:[],runs:[],cases:[]};
+          dest.filters.push(...shared);
+        }
         pruneStudies(all,Date.now());
       }else if(q.action==='auto'){
         current.auto=q.auto===true;

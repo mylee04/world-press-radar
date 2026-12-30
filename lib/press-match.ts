@@ -36,7 +36,7 @@ export type Scan = {
 export type Watch = {
   id: string; criteria: Criteria; auto: boolean; input: 'rss'|'news'|'kr'|'kr-news'; revision: number;
   rows: Screened[]; scan?: Scan; error?: string; running?: boolean; lastAttempt?: string;
-  trimmed?: boolean;
+  trimmed?: boolean; riskSummary?: {pending:number; dismissed:string[]};
 };
 export type Corpus = Map<string, number[]>;
 export const toneAnchors = [
@@ -244,7 +244,7 @@ export function scoreRows(criteria: Criteria, articles:Article[], vectors:Corpus
   }));
 }
 
-function csvCell(v:string) {
+export function csvCell(v:string) {
   let clean=v.replace(/[\x00-\x1f\x7f]/g,' ');
   if (/^[\s\u200b-\u200f\u202a-\u202e]*[=+@-]/u.test(clean.normalize('NFKC'))) clean="'"+clean;
   return '"'+clean.replaceAll('"','""')+'"';
