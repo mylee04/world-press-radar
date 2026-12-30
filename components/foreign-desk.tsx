@@ -3,10 +3,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { sampleBatch } from '@/lib/foreign-demo';
 import {
-  approved, csvReport, koreaTerms, kst, languageNames, normalize, readBatch, readSettings,
+  approved, csvReport, isKorea, knownCountry, koreaTerms, kst, languageNames, normalize, readBatch, readSettings,
   selectEntries, seoulTerms, storyGroups, terms, today, workCopy,
   type Batch, type Entry, type Filters,
 } from '@/lib/foreign-monitor';
+import {
+  domesticAlerts, domesticKeywords, domesticSample, editions, editionWindow,
+  latestIssue, selectDomestic, type Edition,
+} from '@/lib/domestic-desk';
 import { queryArticles, type Query } from '@/lib/foreign-query';
 import { ForeignEditor } from './foreign-editor';
 import { ForeignReport } from './foreign-report';
@@ -25,19 +29,33 @@ function download(data: string, name: string, type: string) {
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
-const initialQuery = (): Query => ({
-  keywords: seoulTerms, from: kst(Date.now() - 86400000).slice(0,10), to: today(),
+const initialQuery = (domestic: boolean): Query => ({
+  keywords: domestic ? domesticKeywords : seoulTerms, from: kst(Date.now() - 86400000).slice(0,10), to: today(),
 });
 
-export function ForeignDesk({mode,initialBatch,initialTitle}: { mode: Mode; initialBatch?:Batch; initialTitle?:string }) {
+type Props = {
+  mode: Mode; domestic?: boolean; initialBatch?: Batch; initialTitle?: string;
+  initialEdition?: Edition; initialIssueDate?: string;
+};
+
+export function ForeignDesk({mode,domestic=false,initialBatch,initialTitle,initialEdition,initialIssueDate}: Props) {
   const connected = mode === 'connected';
-  const [batch, setBatch] = useState<Batch>(() => initialBatch ?? (connected ? readBatch([]) : sampleBatch()));
+  const demoBatch = domestic ? domesticSample : sampleBatch;
+  const defaultAlerts = domestic ? domesticAlerts : urgentTerms;
+  const defaultTitle = domestic ? '국내 언론보도 동향' : '외신 동향';
+  const defaults = domestic ? {...cleanFilters,foreignOnly:false} : cleanFilters;
+  const [batch, setBatch] = useState<Batch>(() => initialBatch ?? (connected ? readBatch([]) : demoBatch()));
+  const [edition, setEdition] = useState<Edition>(domestic ? initialEdition || '전체' : '전체');
+  const [issueDate, setIssueDate] = useState(() => initialIssueDate || latestIssue(batch.entries));
+  const [outlet, setOutlet] = useState('');
+  const [includeUnknown, setIncludeUnknown] = useState(false);
+  const windowKst = editionWindow(edition, issueDate);
   const [view, setView] = useState<'api' | 'file' | 'example'>(initialBatch ? 'file' : connected ? 'api' : 'example');
-  const [query, setQuery] = useState(initialQuery);
+  const [query, setQuery] = useState(() => initialQuery(domestic));
   const [search, setSearch] = useState<{params: Query; next: number | null} | null>(null);
-  const [filters, setFilters] = useState(initialBatch ? {...cleanFilters,foreignOnly:false} : cleanFilters);
-  const [alerts, setAlerts] = useState(urgentTerms);
-  const [title, setTitle] = useState(initialTitle || '외신 동향');
+  const [filters, setFilters] = useState(initialBatch ? {...cleanFilters,foreignOnly:false} : defaults);
+  const [alerts, setAlerts] = useState(defaultAlerts);
+  const [title, setTitle] = useState(initialTitle || defaultTitle);
   const [stage, setStage] = useState<Stage>('전체');
   const [active, setActive] = useState('');
   const [limit, setLimit] = useState(pageSize);
@@ -72,10 +90,17 @@ export function ForeignDesk({mode,initialBatch,initialTitle}: { mode: Mode; init
     setFilters(current => ({...current, ...part}));
     resetSelection();
   }
+  function clearDomesticFilters(next: Batch) {
+    setEdition('전체'); setIssueDate(latestIssue(next.entries)); setOutlet(''); setIncludeUnknown(false);
+  }
   function replace(next: Batch, origin: typeof view) {
     setBatch(next); setView(origin); setDirty(false); setSearch(null);
-    setNote(''); setFilters(cleanFilters); setStage('전체');
-    if (origin !== 'api') {setTitle('외신 동향'); setAlerts(urgentTerms);}
+    setNote(''); setFilters(defaults); setStage('전체');
+    setOutlet(''); setIncludeUnknown(false);
+    if (origin !== 'api') {
+      setTitle(defaultTitle); setAlerts(defaultAlerts);
+      if (domestic) clearDomesticFilters(next);
+    }
     resetSelection();
   }
   function confirmReplace() {
@@ -86,12 +111,18 @@ export function ForeignDesk({mode,initialBatch,initialTitle}: { mode: Mode; init
     setBusy(true);
     try {
       const pages = await Promise.all(files.map(async f => JSON.parse((await f.text()).replace(/^\uFEFF/, ''))));
+      if (pages.some(p=>p?.demo === true) && pages.some(p=>p?.demo !== true))
+        throw new Error('가상 예시와 실제 자료는 따로 열어 주세요.');
       replace(readBatch(pages), 'file');
       const settings = readSettings(pages[0]);
       if (settings) {
         setAlerts(settings.alerts);
         setTitle(settings.title);
-        setFilters({...cleanFilters, keywords:settings.keywords});
+        setFilters({...defaults, keywords:settings.keywords});
+        const saved = pages[0].settings;
+        if (domestic && editions.includes(saved.edition) && editionWindow(saved.edition,saved.issueDate)) {
+          setEdition(saved.edition); setIssueDate(saved.issueDate);
+        }
       }
       if (pages.some(p => p?.format)) setNote('사본을 열었습니다. 권한과 검수 상태는 다시 확인하세요.');
     } catch (error) {
@@ -100,7 +131,9 @@ export function ForeignDesk({mode,initialBatch,initialTitle}: { mode: Mode; init
   }
   async function fetchPage(append: boolean) {
     if (busy || !connected || (!append && !confirmReplace())) return;
-    const params = append && search ? search.params : {...query, cutoff: new Date().toISOString()};
+    if (!append && edition !== '전체' && !windowKst) {setNote('발행 기준일을 확인하세요.'); return;}
+    const dates = windowKst ? {from:windowKst.from,to:windowKst.to} : {};
+    const params = append && search ? search.params : {...query, ...dates, cutoff: new Date().toISOString()};
     const controller = new AbortController();
     request.current = controller;
     const timer = window.setTimeout(() => controller.abort(), 30000);
@@ -137,7 +170,20 @@ export function ForeignDesk({mode,initialBatch,initialTitle}: { mode: Mode; init
   const entries = batch.entries;
   const publishers = [...new Set(entries.map(e => e.review.publisher.trim() || '미확인'))].sort();
   const languages = [...new Set(entries.map(e => e.review.lang))].sort();
-  const selected = useMemo(() => selectEntries(entries, filters), [entries, filters]);
+  const outlets = new Map<string, number>();
+  const unknownPublishers = entries.filter(e=>!knownCountry(e.review.publisher)).length;
+  const selected = useMemo(() => domestic
+    ? selectDomestic(entries, filters, edition, issueDate, outlet, includeUnknown)
+    : selectEntries(entries, filters), [entries, filters, domestic, edition, issueDate, outlet, includeUnknown]);
+  for (const e of selected) {
+    const name = e.article.source || '매체 미확인';
+    outlets.set(name,(outlets.get(name)||0)+1);
+  }
+  const outletOptions = [...new Set(entries.filter(e=>isKorea(e.review.publisher)
+    || (includeUnknown && !knownCountry(e.review.publisher))).map(e=>e.article.source).filter(Boolean))].sort();
+  const outsideQuery = !!(windowKst && search && (search.params.from > windowKst.from || search.params.to < windowKst.to));
+  const partial = batch.partial || outsideQuery;
+  const issueLabel = windowKst ? issueDate + '-' + edition : today();
   const access = useMemo(() => new Map(selected.map(e => [e.article.url, e])), [selected]);
   const flags = useMemo(() => {
     const phrases = terms(alerts).map(normalize);
@@ -172,18 +218,19 @@ export function ForeignDesk({mode,initialBatch,initialTitle}: { mode: Mode; init
   return <div lang="ko" className="fm">
     <div className="fm-head">
       <div>
-        <div className="fm-eyebrow">World Press Radar　/　Foreign press</div>
-        <h1>외신 검수실 <small>{datasets[view]}</small></h1>
+        <div className="fm-eyebrow">World Press Radar　/　{domestic ? 'Korea' : 'Foreign press'}</div>
+        <h1>{domestic ? '국내 언론 검수실' : '외신 검수실'} <small>{datasets[view]}</small></h1>
       </div>
       <div className="fm-tools">
-        {mode !== 'offline' && <a href="/monitor/match/">기관별 기사 선별</a>}
+        {mode !== 'offline' && <a href={domestic ? "/monitor/match/" : "/monitor/match/?scope=world"}>기관별 기사 선별</a>}
         {mode === 'guest' && <a href="/access/">고객 로그인</a>}
-        {view !== 'example' && <button disabled={busy} onClick={() => { if (confirmReplace()) replace(sampleBatch(),'example'); }}>예시</button>}
+        {view !== 'example' && <button disabled={busy} onClick={() => { if (confirmReplace()) replace(demoBatch(),'example'); }}>예시</button>}
         <input ref={picker} hidden type="file" accept=".json,application/json" multiple aria-label="뉴스 JSON 파일"
           onChange={e => { const files = Array.from(e.target.files || []); e.target.value = ''; void loadFiles(files); }}/>
         <button disabled={busy} onClick={() => picker.current?.click()}>JSON 열기</button>
         <button disabled={!entries.length || busy} onClick={() => {
-          download(workCopy(batch, { title, alerts, keywords: filters.keywords }), prefix + 'review-' + today() + '.json', 'application/json'); setDirty(false);
+          const settings = { title, alerts, keywords: filters.keywords, ...(domestic ? { edition, issueDate } : {}) };
+          download(workCopy(batch, settings), prefix + 'review-' + issueLabel + '.json', 'application/json'); setDirty(false);
         }}>{dirty ? '● ' : ''}사본 저장</button>
       </div>
     </div>
@@ -191,18 +238,34 @@ export function ForeignDesk({mode,initialBatch,initialTitle}: { mode: Mode; init
     <fieldset className="fm-search" disabled={busy}>
       <div className="fm-line">
         <b>{connected ? '고객 뉴스에서 검색' : '현재 자료에서 검색'}</b>
-        <button onClick={() => preset(seoulTerms)}>서울</button>
-        <button onClick={() => preset(koreaTerms)}>한국</button>
+        {domestic ? <>
+          <button onClick={() => preset(domesticKeywords)}>군포시·시의회</button>
+          <button onClick={() => preset('교통, 버스, 지하철, 환승, 주거, 정비, 재건축, 주택')}>교통·주거</button>
+          <button onClick={() => preset('안전, 재난, 대피, 사고, 화재, 침수, 폭설')}>안전·재난</button>
+        </> : <>
+          <button onClick={() => preset(seoulTerms)}>서울</button>
+          <button onClick={() => preset(koreaTerms)}>한국</button>
+        </>}
         <span className="fm-dim">쉼표로 나눈 표현 중 하나 이상 · 발행일 KST</span>
       </div>
+      {domestic && <div className="fm-filters">
+        <div role="group" aria-label="보고서 구분" className="fm-switch">
+          {editions.map(key=><button key={key} aria-pressed={key===edition}
+            onClick={()=>{setEdition(key); resetSelection();}}>{key==='전체'?'기간 검색':key}</button>)}
+        </div>
+        {edition!=='전체' && <label>보고서 기준일<input type="date" value={issueDate}
+          onChange={e=>{setIssueDate(e.target.value);resetSelection();}}/></label>}
+        <p className="fm-dim">{windowKst ? kst(windowKst.start)+' 이상 ~ '+kst(windowKst.end)+' 미만 (KST)'
+          : '발행 시각 기준 · 조간은 전일 18시부터 당일 8시 전까지, 석간은 8시부터 18시 전까지'}</p>
+      </div>}
       <form onSubmit={e => {e.preventDefault(); if (connected) void fetchPage(false);}}>
-        <label>검색어<input placeholder="매체가 사용하는 현지어를 입력하세요" value={connected ? query.keywords : filters.keywords}
+        <label>검색어<input placeholder={domestic ? '기관명, 인물, 지역 현안' : '매체가 사용하는 현지어를 입력하세요'} value={connected ? query.keywords : filters.keywords}
           onChange={e => connected ? setQuery({...query,keywords:e.target.value}) : filter({keywords:e.target.value})}/></label>
         {(['from','to'] as const).map(k => <label key={k}>{k === 'from' ? '시작일' : '종료일'}
-          <input type="date" value={(connected ? query : filters)[k]} onChange={e => connected ?
+          <input type="date" disabled={edition!=='전체'} value={edition!=='전체' ? windowKst?.[k] || '' : (connected ? query : filters)[k]} onChange={e => connected ?
             setQuery({...query,[k]:e.target.value}) : filter({[k]:e.target.value})}/></label>)}
         {connected ? <button className="fm-primary" type="submit">{busy ? '조회 중' : '뉴스 조회'}</button>
-          : <button type="button" onClick={() => filter(cleanFilters)}>초기화</button>}
+          : <button type="button" onClick={() => {filter(defaults); if (domestic) clearDomesticFilters(batch);}}>초기화</button>}
       </form>
       {search && <div className="fm-line fm-dim">
         <span>조회 결과 · {search.params.from} ~ {search.params.to} · {search.params.keywords}</span>
@@ -210,11 +273,16 @@ export function ForeignDesk({mode,initialBatch,initialTitle}: { mode: Mode; init
       </div>}
       <div className="fm-filters">
         {connected && <label>결과 내 검색<input value={filters.keywords} onChange={e => filter({keywords:e.target.value})}/></label>}
-        <label>매체 소재국<select value={filters.publisher} onChange={e => filter({publisher:e.target.value})}>
-          <option value="">전체</option>{publishers.map(p => <option key={p}>{p}</option>)}</select></label>
+        {domestic ? <label>매체<select value={outlet} onChange={e=>{setOutlet(e.target.value);resetSelection();}}>
+          <option value="">국내 매체 전체</option>{outletOptions.map(name=><option key={name}>{name}</option>)}</select></label>
+          : <label>매체 소재국<select value={filters.publisher} onChange={e => filter({publisher:e.target.value})}>
+            <option value="">전체</option>{publishers.map(p => <option key={p}>{p}</option>)}</select></label>}
         <label>기사 언어<select value={filters.lang} onChange={e => filter({lang:e.target.value})}>
           <option value="">전체</option>{languages.map(l => <option key={l} value={l}>{languageNames[l] || l}</option>)}</select></label>
-        <label className="fm-check"><input type="checkbox" checked={filters.foreignOnly} onChange={e => filter({foreignOnly:e.target.checked})}/>한국 소재 매체 제외</label>
+        {domestic ? (unknownPublishers>0 || includeUnknown) && <label className="fm-check">
+          <input type="checkbox" checked={includeUnknown} onChange={e=>{setIncludeUnknown(e.target.checked);setOutlet('');resetSelection();}}/>
+          소재국 미확인 {unknownPublishers}건도 표시</label>
+          : <label className="fm-check"><input type="checkbox" checked={filters.foreignOnly} onChange={e => filter({foreignOnly:e.target.checked})}/>한국 소재 매체 제외</label>}
         <details><summary>주의 표현 설정</summary>
           <label>기사 제목·발췌문에서 확인할 표현<textarea rows={3} value={alerts} onChange={e => {setAlerts(e.target.value); setDirty(true); resetSelection();}}/></label>
           <p className="fm-dim">표현이 일치하면 검토 대상으로 표시합니다. 실제 논조와 긴급 여부는 검수자가 판단합니다.</p>
@@ -223,7 +291,9 @@ export function ForeignDesk({mode,initialBatch,initialTitle}: { mode: Mode; init
     </fieldset>
 
     {note && <p className="fm-warn" role="status">{note}</p>}
-    {filters.from && filters.to && filters.from > filters.to && <p className="fm-warn">시작일이 종료일보다 늦습니다.</p>}
+    {edition !== '전체' && !windowKst && <p className="fm-warn">보고서 기준일을 입력하세요.</p>}
+    {outsideQuery && <p className="fm-warn">선택한 발행 범위가 기존 조회 기간을 벗어납니다. 뉴스를 다시 조회하세요.</p>}
+    {edition === '전체' && filters.from && filters.to && filters.from > filters.to && <p className="fm-warn">시작일이 종료일보다 늦습니다.</p>}
     {(batch.partial || badDates > 0) && <p className="fm-warn">
       {batch.partial && '일부 자료만 불러왔습니다. '} {batch.skipped > 0 && '제목·주소 오류 ' + batch.skipped + '건 제외. '}
       {badDates > 0 && '발행 시각 미상 ' + badDates + '건은 기간 검색과 검수 완료에서 제외됩니다.'}
@@ -232,12 +302,19 @@ export function ForeignDesk({mode,initialBatch,initialTitle}: { mode: Mode; init
     <div className="fm-metrics" aria-live="polite">
       <div>선택 기사<strong>{selected.length}<small> / {entries.length}건</small></strong></div>
       <div>기사군<strong>{groups.length}<small>개</small></strong></div>
-      <div>언어 미확인<strong>{unknown}<small>건</small></strong></div>
+      {domestic ? <div>보도 매체<strong>{outlets.size - Number(outlets.has('매체 미확인'))}<small>개</small></strong></div>
+        : <div>언어 미확인<strong>{unknown}<small>건</small></strong></div>}
       <div>주의 대상<strong>{risks}<small>건</small></strong></div>
       <div>검수 완료<strong>{ready}<small>건</small></strong></div>
     </div>
 
-    {!!entries.length && <details className="fm-coverage">
+    {domestic && !!entries.length && <details className="fm-coverage">
+      <summary>매체별 보도 건수 · 현재 선택 기준</summary>
+      <div className="fm-line">{[...outlets].sort((a,b)=>b[1]-a[1]).map(([name,count])=>
+        <span key={name}>{name} {count}건</span>)}</div>
+      <p className="fm-dim">매체명 기준 집계입니다. 같은 제목의 전재 후보도 보도 건수에 각각 포함됩니다.</p>
+    </details>}
+    {!domestic && !!entries.length && <details className="fm-coverage">
       <summary>서울시 지정 언어권별 기사 수 · 현재 선택 기준</summary>
       <div className="fm-line">{['en','zh','ja','es','fr','de','th','vi','ms'].map(code => {
         const count = (languageCounts.get(code) || 0) + (code === 'ms' ? languageCounts.get('id') || 0 : 0);
@@ -251,15 +328,16 @@ export function ForeignDesk({mode,initialBatch,initialTitle}: { mode: Mode; init
           onClick={() => {setStage(key); resetSelection();}}>{key}</button>)}
       </div>
       <div className="fm-tools">
-        <button disabled={!ready} onClick={() => download(csvReport(selected,batch.demo,batch.partial),
-          prefix + 'checked-' + today() + '.csv','text/csv;charset=utf-8')}>승인 {ready}건 CSV</button>
+        <button disabled={!ready} onClick={() => download(csvReport(selected,batch.demo,partial),
+          prefix + 'checked-' + issueLabel + '.csv','text/csv;charset=utf-8')}>승인 {ready}건 CSV</button>
         <button className="fm-primary" disabled={!ready} onClick={() => setReport(!isReport)}>
           {isReport ? '검수로 돌아가기' : '보고서 보기'}</button>
       </div>
     </div>
     {isReport ? <>
       <label className="fm-caption">보고서 제목<input value={title} onChange={e => {setTitle(e.target.value); setDirty(true);}}/></label>
-      <ForeignReport entries={selected} label={title} demo={batch.demo} partial={batch.partial}/>
+      <ForeignReport entries={selected} label={title} demo={batch.demo} partial={partial}
+        domestic={domestic} edition={edition} issueDate={windowKst ? issueDate : ''}/>
     </> : <fieldset className="fm-grid" disabled={busy}>
       <section className="fm-stories" aria-label="기사 목록">
         <div className="fm-line"><b>기사군 {visible.length}개</b><span>최근 보도순</span></div>

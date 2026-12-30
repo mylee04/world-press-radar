@@ -2,8 +2,10 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { IncomingMessage } from 'node:http';
+import { collectDomesticRss } from './domestic-rss';
+import { isDomesticInput } from './domestic-profile';
 import { collectForeignRss } from './foreign-rss';
-import { readEntry, type Article } from './foreign-monitor';
+import { isKorea, readEntry, type Article } from './foreign-monitor';
 import { readNewsArticlesForApi } from './news-api-store';
 import { embed } from './press-vectors';
 import { choices, parseCriteria, scoreRows, screeningTexts, type Choice, type Screened, type Watch } from './press-match';
@@ -45,8 +47,12 @@ function load(p:Policy):Watch[] {
   if(pruned) save(p,watches);
   return watches;
 }
-function view(p:Policy, id:string){
-  const watches=load(p);
+export function visibleWatches(all:Watch[],scope:string|null) {
+  if(scope!=='kr' && scope!=='world') return all;
+  return all.filter(w=>isDomesticInput(w.input)===(scope==='kr'));
+}
+function view(p:Policy, id:string,scope:string|null){
+  const watches=visibleWatches(load(p),scope);
   const selected=watches.find(w=>w.id===id) || watches[0];
   return {
     rss:rssAllowed(p),
@@ -55,7 +61,16 @@ function view(p:Policy, id:string){
   };
 }
 let rssCache:{at:number; pending:ReturnType<typeof collectForeignRss>}|undefined;
+let domesticCache:{at:number;pending:ReturnType<typeof collectDomesticRss>}|undefined;
 async function source(p:Policy,w:Watch){
+  if(w.input==='kr') {
+    if(!rssAllowed(p)) throw Error('국내 매체 접근 범위를 확인하세요.');
+    if(!domesticCache || Date.now()-domesticCache.at>5*60_000)
+      domesticCache={at:Date.now(),pending:collectDomesticRss()};
+    const {items,feeds}=await domesticCache.pending;
+    if(!items.length) throw Error('국내 수집 실패');
+    return {items,feeds,partial:feeds.some(f=>f.status!=='ok')};
+  }
   if(w.input==='rss') {
     if(!rssAllowed(p)) throw Error('RSS 접근 범위를 확인하세요.');
     if(!rssCache || Date.now()-rssCache.at>5*60_000) rssCache={at:Date.now(),pending:collectForeignRss()};
@@ -64,6 +79,7 @@ async function source(p:Policy,w:Watch){
     return {items, feeds, partial:feeds.some(f=>f.status!=='ok')};
   }
   const result=await readNewsArticlesForApi({
+    domesticPublishersOnly:w.input==='kr-news',
     sourceNames:p.allowedSources, countries:p.allowedCountries, sections:p.allowedSections,
     languages:p.allowedLanguages, hours:24, limit:Math.min(p.maxLimit,200),
   });
@@ -80,7 +96,9 @@ export function retainRows(fresh:Screened[],prior:Screened[]){
     ...r,at:existing.get(r.article.url)?.at || r.at,article:{...r.article,snippet:''}
   }));
   const latest=new Set(newItems.map(r=>r.article.url));
-  const candidates=newItems.filter(r=>r.match.kind!=='exclude');
+  const candidates=newItems.filter(r=>r.match.kind!=='exclude')
+    .sort((a,b)=>Number(!!b.match.urgent)-Number(!!a.match.urgent) ||
+      Number(!!b.match.hit)-Number(!!a.match.hit) || b.article.publicationDatetime.localeCompare(a.article.publicationDatetime));
   // Keep a small rotating sample of negatives for omission review.
   const sampling=newItems.filter(r=>r.match.kind==='exclude');
   const sample=sampling.length ? Array.from({length:Math.min(sampling.length,5)},(_,i)=>
@@ -91,13 +109,13 @@ export function retainRows(fresh:Screened[],prior:Screened[]){
 }
 async function run(p:Policy,w:Watch) {
   const at=new Date().toISOString();
-  let message=w.input==='news'?'기사 DB 조회 실패. 기존 결과를 유지합니다.':'RSS 조회 실패. 기존 결과를 유지합니다.';
+  let message=w.input==='kr'?'국내 매체 조회 실패. 기존 결과를 유지합니다.':w.input!=='rss'?'기사 DB 조회 실패. 기존 결과를 유지합니다.':'RSS 조회 실패. 기존 결과를 유지합니다.';
   try {
     const data=await source(p,w);
     const articles=new Map<string,Article>();
     for(const item of data.items) {
       const parsed=readEntry(item);
-      if (parsed) articles.set(parsed.article.url,parsed.article);
+      if (parsed && (!isDomesticInput(w.input)||isKorea(parsed.article.sourceCountry))) articles.set(parsed.article.url,parsed.article);
     }
     const batch=[...articles.values()];
     message='의미 모델 연결 실패. 기존 결과를 유지합니다.';
@@ -157,7 +175,8 @@ async function readCommand(req:IncomingMessage){
 }
 export async function pressRequest(req:IncomingMessage,p:Policy,url:URL) {
   try {
-    if(req.method==='GET') return {status:200,body:view(p,url.searchParams.get('id')||'')};
+    const scope=url.searchParams.get('scope');
+    if(req.method==='GET') return {status:200,body:view(p,url.searchParams.get('id')||'',scope)};
     const q=await readCommand(req);
     if(q.action==='screen') {
       let criteria;
@@ -176,13 +195,19 @@ export async function pressRequest(req:IncomingMessage,p:Policy,url:URL) {
       } catch {return {status:503,body:{message:'제목 분석 실패. 의미 모델 연결을 확인하세요.'}};}
     }
     const all=load(p);
-    let current=all.find(w=>w.id===q.id);
+    let current=visibleWatches(all,scope).find(w=>w.id===q.id);
     let scan=false;
     if(q.action==='create'){
       if(all.length>=10) throw new BadRequest('프로필은 최대 10개입니다.');
       let criteria;
       try {criteria=parseCriteria(q.criteria);}catch(e){throw new BadRequest((e as Error).message);}
-      if(q.input!=='news'&&!(q.input==='rss'&&rssAllowed(p))) throw new BadRequest('사용할 수 없는 자료입니다.');
+      if(!['news','kr-news'].includes(q.input) && !(['rss','kr'].includes(q.input)&&rssAllowed(p)))
+        throw new BadRequest('사용할 수 없는 자료입니다.');
+      const domestic=isDomesticInput(q.input);
+      if((scope==='kr'&&!domestic)||(scope==='world'&&domestic))
+        throw new BadRequest('모니터링 범위를 확인하세요.');
+      if(domestic) criteria.context??=[];
+      else delete criteria.context;
       if(all.some(w=>w.criteria.name===criteria.name)) throw new BadRequest('이미 등록된 이름입니다.');
       current={id:randomUUID(),criteria,input:q.input,auto:q.auto===true,revision:1,rows:[]};
       all.unshift(current);scan=true;
@@ -208,7 +233,7 @@ export async function pressRequest(req:IncomingMessage,p:Policy,url:URL) {
     }
     if(q.action!=='run') save(p,all);
     if(scan) begin(p,current);
-    return {status:200,body:view(p,current.id)};
+    return {status:200,body:view(p,current.id,scope)};
   } catch(e){
     if(e instanceof BadRequest) return {status:400,body:{message:e.message}};
     return {status:500,body:{message:'프로필 저장소를 확인하세요.'}};

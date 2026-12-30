@@ -52,6 +52,14 @@ function headlineKey(article: Article): string {
   const letters = title.match(/\p{L}/gu)?.length ?? 0;
   const minimum = /[\p{Script=Han}\p{Script=Hangul}\p{Script=Thai}\p{Script=Katakana}\p{Script=Hiragana}]/u.test(title) ? 12 : 24;
   if (letters < minimum || /^https?:/i.test(article.title.trim())) return '';
+  if (language === 'ko') {
+    // Only neutral wire labels and differences in spacing or quotation style.
+    // Substantive changes, questions and numeric differences remain distinct.
+    const compact=title.replace(/^(?:속보|종합|사진|포토)\s+/u,'')
+      .replace(/['’‘·…\s]/gu,'');
+    if((compact.match(/\p{L}/gu)?.length??0)<12) return '';
+    return 'ko:'+compact;
+  }
   return language + ':' + title;
 }
 

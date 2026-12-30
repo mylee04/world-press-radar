@@ -39,3 +39,14 @@
  .pm .pm-act button {padding: 6px 9px}
 }
 .pm-checkpoint {display: flex; gap: 5px 18px; flex-wrap: wrap; font-size: 13px; padding: 10px 12px; margin-bottom: 12px; border-radius: 8px; background: #e9f5ef; color: #0b6057}
+.pm .pm-issues {display: grid; grid-template-columns: 160px repeat(3,1fr); gap: 10px; padding: 3px 0 16px; align-items: end}
+.pm-issues button {display: grid; gap: 3px; text-align: left; padding: 10px 14px}
+.pm-issues button span {font-size: 12px; font-weight: 400}
+.pm .pm-form label:has(textarea[rows="5"]) {grid-row: auto}
+.pm .pm-form label:has(textarea[rows="5"]) textarea {height: 95px}
+.pm .pm-form label:has(textarea[rows="5"]) + label {align-content: start}
+@media (max-width: 840px) { .pm .pm-issues {grid-template-columns: repeat(2,minmax(0,1fr))} }
+@media (max-width: 520px) { .pm .pm-issues {gap: 6px} .pm-issues button {padding: 8px} .pm-issues input {min-width:0; max-width:100%} }
+.pm-alert-strip {display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 12px 0; background: #ffeedb; padding: 9px 15px; border-radius: 12px; color: #7e371e}
+.pm-alert-strip span {font-size: 13px; flex: 1 1 260px}
+.pm-alert-strip button {font-size: 13px}

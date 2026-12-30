@@ -1,0 +1,372 @@
+{
+  "criteria": {
+    "name": "군포시 언론 동향",
+    "keywords": [
+      "군포시의회",
+      "군포시장",
+      "군포시",
+      "군포"
+    ],
+    "context": [
+      "산본신도시",
+      "산본동",
+      "산본역",
+      "산본",
+      "금정역",
+      "수리산",
+      "당정역",
+      "대야미역",
+      "송정지구",
+      "군포문화재단"
+    ],
+    "topics": [
+      "군포시의 도시 정비와 주거 환경, 교통 정책이 시민 생활에 영향을 미친다.",
+      "지역 의회가 예산과 정책을 심의하고 주민 불편과 민원에 대응한다.",
+      "경기 지역 안전사고와 재난으로 주민 대피 또는 교통 통제가 발생했다."
+    ],
+    "exclusions": [
+      "군포 출신",
+      "군포시 출신",
+      "조선시대 군포",
+      "군포 징수"
+    ],
+    "alerts": [
+      "논란",
+      "반발",
+      "민원",
+      "긴급",
+      "위험",
+      "비판",
+      "특혜",
+      "감사 착수",
+      "수사",
+      "화재",
+      "침수",
+      "붕괴",
+      "유출",
+      "대피",
+      "사망",
+      "중단"
+    ]
+  },
+  "model": "paraphrase-multilingual-MiniLM-L12-v2-q8@2c4055b1",
+  "rows": [
+    {
+      "article": {
+        "title": "군포시, 금정역 환승 정류장 주변 보행로 정비",
+        "url": "https://example.org/domestic/0",
+        "snippet": "",
+        "country": "KR",
+        "sourceCountry": "KR",
+        "source": "예시 경기소식",
+        "language": "ko",
+        "publicationDatetime": "2026-12-29T09:00:00.000Z"
+      },
+      "match": {
+        "kind": "candidate",
+        "hit": "군포시",
+        "context": "금정역",
+        "against": "",
+        "urgent": "",
+        "similarity": 0.22615262751324702,
+        "topic": "경기 지역 안전사고와 재난으로 주민 대피 또는 교통 통제가 발생했다.",
+        "learned": "",
+        "tone": "판정 유보"
+      },
+      "model": "paraphrase-multilingual-MiniLM-L12-v2-q8@2c4055b1",
+      "at": "2026-12-30T09:00:00.000Z",
+      "rule": "kr-1",
+      "decisions": []
+    },
+    {
+      "article": {
+        "title": "군포시, 금정역 환승 정류장 주변 보행로 정비",
+        "url": "https://example.org/domestic/1",
+        "snippet": "",
+        "country": "KR",
+        "sourceCountry": "KR",
+        "source": "예시 수도권저널",
+        "language": "ko",
+        "publicationDatetime": "2026-12-29T09:25:00.000Z"
+      },
+      "match": {
+        "kind": "candidate",
+        "hit": "군포시",
+        "context": "금정역",
+        "against": "",
+        "urgent": "",
+        "similarity": 0.22615262751324702,
+        "topic": "경기 지역 안전사고와 재난으로 주민 대피 또는 교통 통제가 발생했다.",
+        "learned": "",
+        "tone": "판정 유보"
+      },
+      "model": "paraphrase-multilingual-MiniLM-L12-v2-q8@2c4055b1",
+      "at": "2026-12-30T09:00:00.000Z",
+      "rule": "kr-1",
+      "decisions": []
+    },
+    {
+      "article": {
+        "title": "산본역 막차 끊긴 뒤 귀갓길 불편 호소",
+        "url": "https://example.org/domestic/2",
+        "snippet": "",
+        "country": "KR",
+        "sourceCountry": "KR",
+        "source": "예시 시민방송",
+        "language": "ko",
+        "publicationDatetime": "2026-12-29T13:15:00.000Z"
+      },
+      "match": {
+        "kind": "review",
+        "hit": "",
+        "context": "산본역",
+        "against": "",
+        "urgent": "",
+        "similarity": 0.308333689665097,
+        "topic": "경기 지역 안전사고와 재난으로 주민 대피 또는 교통 통제가 발생했다.",
+        "learned": "",
+        "tone": "판정 유보"
+      },
+      "model": "paraphrase-multilingual-MiniLM-L12-v2-q8@2c4055b1",
+      "at": "2026-12-30T09:00:00.000Z",
+      "rule": "kr-1",
+      "decisions": []
+    },
+    {
+      "article": {
+        "title": "군포시의회, 노후 공동주택 정비 예산 심의",
+        "url": "https://example.org/domestic/3",
+        "snippet": "",
+        "country": "KR",
+        "sourceCountry": "KR",
+        "source": "예시 경기소식",
+        "language": "ko",
+        "publicationDatetime": "2026-12-29T20:40:00.000Z"
+      },
+      "match": {
+        "kind": "candidate",
+        "hit": "군포시의회",
+        "against": "",
+        "urgent": "",
+        "similarity": 0.17059146827141736,
+        "topic": "지역 의회가 예산과 정책을 심의하고 주민 불편과 민원에 대응한다.",
+        "learned": "",
+        "tone": "판정 유보"
+      },
+      "model": "paraphrase-multilingual-MiniLM-L12-v2-q8@2c4055b1",
+      "at": "2026-12-30T09:00:00.000Z",
+      "rule": "kr-1",
+      "decisions": []
+    },
+    {
+      "article": {
+        "title": "군포시 전통시장 공동배송 참여 점포 늘어",
+        "url": "https://example.org/domestic/4",
+        "snippet": "",
+        "country": "KR",
+        "sourceCountry": "KR",
+        "source": "예시 생활경제",
+        "language": "ko",
+        "publicationDatetime": "2026-12-29T22:55:00.000Z"
+      },
+      "match": {
+        "kind": "candidate",
+        "hit": "군포시",
+        "against": "",
+        "urgent": "",
+        "similarity": 0.09124416708927545,
+        "topic": "경기 지역 안전사고와 재난으로 주민 대피 또는 교통 통제가 발생했다.",
+        "learned": "",
+        "tone": "판정 유보"
+      },
+      "model": "paraphrase-multilingual-MiniLM-L12-v2-q8@2c4055b1",
+      "at": "2026-12-30T09:00:00.000Z",
+      "rule": "kr-1",
+      "decisions": []
+    },
+    {
+      "article": {
+        "title": "군포시, 어린이보호구역 안전 점검 나서",
+        "url": "https://example.org/domestic/5",
+        "snippet": "",
+        "country": "KR",
+        "sourceCountry": "KR",
+        "source": "예시 도시통신",
+        "language": "ko",
+        "publicationDatetime": "2026-12-29T23:00:00.000Z"
+      },
+      "match": {
+        "kind": "candidate",
+        "hit": "군포시",
+        "against": "",
+        "urgent": "",
+        "similarity": 0.34703854664743045,
+        "topic": "경기 지역 안전사고와 재난으로 주민 대피 또는 교통 통제가 발생했다.",
+        "learned": "",
+        "tone": "부정 가능성"
+      },
+      "model": "paraphrase-multilingual-MiniLM-L12-v2-q8@2c4055b1",
+      "at": "2026-12-30T09:00:00.000Z",
+      "rule": "kr-1",
+      "decisions": []
+    },
+    {
+      "article": {
+        "title": "산본 재건축 설명회에 주민 의견 잇따라",
+        "url": "https://example.org/domestic/6",
+        "snippet": "",
+        "country": "KR",
+        "sourceCountry": "KR",
+        "source": "예시 수도권저널",
+        "language": "ko",
+        "publicationDatetime": "2026-12-30T01:30:00.000Z"
+      },
+      "match": {
+        "kind": "review",
+        "hit": "",
+        "context": "산본",
+        "against": "",
+        "urgent": "",
+        "similarity": 0.25373883053699087,
+        "topic": "경기 지역 안전사고와 재난으로 주민 대피 또는 교통 통제가 발생했다.",
+        "learned": "",
+        "tone": "판정 유보"
+      },
+      "model": "paraphrase-multilingual-MiniLM-L12-v2-q8@2c4055b1",
+      "at": "2026-12-30T09:00:00.000Z",
+      "rule": "kr-1",
+      "decisions": []
+    },
+    {
+      "article": {
+        "title": "금정역 인근 도로 공사 지연에 상인 반발",
+        "url": "https://example.org/domestic/7",
+        "snippet": "",
+        "country": "KR",
+        "sourceCountry": "KR",
+        "source": "예시 시민방송",
+        "language": "ko",
+        "publicationDatetime": "2026-12-30T05:10:00.000Z"
+      },
+      "match": {
+        "kind": "review",
+        "hit": "",
+        "context": "금정역",
+        "against": "",
+        "urgent": "반발",
+        "similarity": 0.4164395953178148,
+        "topic": "경기 지역 안전사고와 재난으로 주민 대피 또는 교통 통제가 발생했다.",
+        "learned": "",
+        "tone": "판정 유보"
+      },
+      "model": "paraphrase-multilingual-MiniLM-L12-v2-q8@2c4055b1",
+      "at": "2026-12-30T09:00:00.000Z",
+      "rule": "kr-1",
+      "decisions": []
+    },
+    {
+      "article": {
+        "title": "군포시청, 폭설 대비 버스 우회 노선 안내",
+        "url": "https://example.org/domestic/8",
+        "snippet": "",
+        "country": "KR",
+        "sourceCountry": "KR",
+        "source": "예시 경기소식",
+        "language": "ko",
+        "publicationDatetime": "2026-12-30T08:45:00.000Z"
+      },
+      "match": {
+        "kind": "candidate",
+        "hit": "군포시",
+        "against": "",
+        "urgent": "",
+        "similarity": 0.4911063524322603,
+        "topic": "경기 지역 안전사고와 재난으로 주민 대피 또는 교통 통제가 발생했다.",
+        "learned": "",
+        "tone": "부정 가능성"
+      },
+      "model": "paraphrase-multilingual-MiniLM-L12-v2-q8@2c4055b1",
+      "at": "2026-12-30T09:00:00.000Z",
+      "rule": "kr-1",
+      "decisions": []
+    },
+    {
+      "article": {
+        "title": "군포 출신 배우, 신작 영화로 복귀",
+        "url": "https://example.org/domestic/extra/0",
+        "snippet": "",
+        "country": "KR",
+        "sourceCountry": "KR",
+        "source": "예시 전국일보",
+        "language": "ko",
+        "publicationDatetime": "2026-12-30T09:00:00+09:00"
+      },
+      "match": {
+        "kind": "exclude",
+        "hit": "군포",
+        "against": "군포 출신",
+        "urgent": "",
+        "similarity": 0.01733082656212395,
+        "topic": "경기 지역 안전사고와 재난으로 주민 대피 또는 교통 통제가 발생했다.",
+        "learned": "",
+        "tone": "판정 유보"
+      },
+      "model": "paraphrase-multilingual-MiniLM-L12-v2-q8@2c4055b1",
+      "at": "2026-12-30T09:00:00.000Z",
+      "rule": "kr-1",
+      "decisions": []
+    },
+    {
+      "article": {
+        "title": "부산시의회, 노후 공동주택 정비 예산 심의",
+        "url": "https://example.org/domestic/extra/1",
+        "snippet": "",
+        "country": "KR",
+        "sourceCountry": "KR",
+        "source": "예시 전국일보",
+        "language": "ko",
+        "publicationDatetime": "2026-12-30T09:00:00+09:00"
+      },
+      "match": {
+        "kind": "exclude",
+        "hit": "",
+        "against": "",
+        "urgent": "",
+        "similarity": 0.0510773109478385,
+        "topic": "지역 의회가 예산과 정책을 심의하고 주민 불편과 민원에 대응한다.",
+        "learned": "",
+        "tone": "판정 유보"
+      },
+      "model": "paraphrase-multilingual-MiniLM-L12-v2-q8@2c4055b1",
+      "at": "2026-12-30T09:00:00.000Z",
+      "rule": "kr-1",
+      "decisions": []
+    },
+    {
+      "article": {
+        "title": "육군포병 부대 합동훈련 실시",
+        "url": "https://example.org/domestic/extra/2",
+        "snippet": "",
+        "country": "KR",
+        "sourceCountry": "KR",
+        "source": "예시 전국일보",
+        "language": "ko",
+        "publicationDatetime": "2026-12-30T09:00:00+09:00"
+      },
+      "match": {
+        "kind": "exclude",
+        "hit": "",
+        "against": "",
+        "urgent": "",
+        "similarity": 0.04412550057288084,
+        "topic": "경기 지역 안전사고와 재난으로 주민 대피 또는 교통 통제가 발생했다.",
+        "learned": "",
+        "tone": "판정 유보"
+      },
+      "model": "paraphrase-multilingual-MiniLM-L12-v2-q8@2c4055b1",
+      "at": "2026-12-30T09:00:00.000Z",
+      "rule": "kr-1",
+      "decisions": []
+    }
+  ]
+}

@@ -6,9 +6,10 @@ import './match.css';
 
 export const metadata = {title:'기관별 기사 선별 | World Press Radar'};
 
-export default function MatchPage() {
+export default async function MatchPage({searchParams}:{searchParams:Promise<{scope?:string}>}) {
+  const domestic=(await searchParams).scope!=='world';
   return <>
     <ArticleStorageNotice />
-    <PressWorkspace />
+    <PressWorkspace key={String(domestic)} domestic={domestic} />
   </>;
 }

@@ -157,6 +157,7 @@ async function readNewsApiMetaWithTimeout(
 export async function readNewsArticlesForApiWithDeps(
   deps: ReadStoreDeps,
   options: {
+    domesticPublishersOnly?: boolean;
     sourceNames?: string[];
     countries?: string[];
     sections?: string[];
@@ -197,6 +198,11 @@ export async function readNewsArticlesForApiWithDeps(
   params.push(deps.newsApiMaxFutureMinutes);
   whereClauses.push(`and ${normalizedPublicationSql} <= now() + ($${params.length}::int * interval '1 minute')`);
   whereClauses.push(`and ${deps.buildCustomerVisibleTitleQualitySql('e.title_quality')}`);
+
+  // Filter by publisher origin before the limit. Keep subject and tenant filters intact.
+  if (options.domesticPublishersOnly) {
+    whereClauses.push(`and lower(trim(e.source_country)) in ('kr','kor','south korea','korea','korea, republic of','korea, south','republic of korea','대한민국','한국')`);
+  }
 
   if (sourceNames.length > 0) {
     params.push(sourceNames);
