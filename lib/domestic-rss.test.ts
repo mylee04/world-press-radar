@@ -108,3 +108,33 @@ test('a single transient failure is retried once without retrying blocked feeds'
   const entry=feeds.find(f=>f.source==='경기신문');
   assert.ok(entry?.checkedAt&&entry.newestAt&&entry.count===1);
 });
+
+test('only JTBC accepts unprefixed metadata scoped to the news element',async()=>{
+  const xml='<urlset><url><loc>https://news.jtbc.co.kr/article/NB123</loc><title>이미지</title>'+
+    '<news:news><title>&lt;![CDATA[시청 소식]]&gt;</title><publication_date>'+ago(2)+'</publication_date></news:news></url>'+
+    '<url><loc>https://news.jtbc.co.kr/article/NB124</loc><title>사진</title><publication_date>'+ago(1)+'</publication_date></url></urlset>';
+  const {items}=await simulate(url=>new Response(url.hostname==='news.jtbc.co.kr'?xml:rss('')));
+  assert.deepEqual(items.map(i=>i.title),['시청 소식']);
+});
+
+test('curated list templates accept only article-specific links, titles and KST clocks',async()=>{
+  const kst=new Date(Date.now()+9*3600000-120000).toISOString().slice(0,16).replace('T',' ');
+  const dotted=kst.replaceAll('-','.');
+  const mobile='<a href="/a.html?uid=23&sc=&sc2="><span class="main_title">지역 소식</span><span class="etc">'+dotted.replace(' ',' [')+']</span></a>';
+  const html=(s:string)=>new Response('<!DOCTYPE html><html>'+s+'</html>');
+  const {items,feeds}=await simulate(url=>{
+    switch(url.hostname) {
+      case 'm.ktin.net':return html(mobile+mobile.replace('/a.html','//other.example/a.html')+'<script>'+mobile.replace('23&','24&')+'</script>');
+      case 'www.newspim.com':return html('<article><strong class="subject"><a href="/news/view/123">시의회 소식</a></strong>'+
+        '<span class="summary">본문</span><span class="date">'+kst+'</span></article>');
+      case 'www.ekn.kr':return html('<article><a href="//www.ekn.kr/web/view.php?key=15"><h1 class="news-list-title">에너지 소식</h1>'+
+        '<span class="news-list-date_info">'+dotted+'</span></a></article>');
+      case 'm.dailyculture.kr':return html('접근 제한');
+      default:return new Response(rss(''));
+    }
+  });
+  assert.deepEqual(items.map(i=>i.title).sort(),['시의회 소식','에너지 소식','지역 소식']);
+  assert.equal(items.find(i=>i.source==='경인투데이뉴스')?.url,'https://m.ktin.net/a.html?uid=23');
+  assert.ok(items.every(i=>!i.snippet&&i.publicationDatetime===new Date(kst.replace(' ','T')+':00+09:00').toISOString()));
+  assert.equal(feeds.find(f=>f.source==='문화매일')?.status,'invalid_feed');
+});

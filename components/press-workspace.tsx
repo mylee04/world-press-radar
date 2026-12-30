@@ -178,7 +178,7 @@ function Results({watch,local,busy,decide,openDesk,demo=false}:{
               {m.against&&<span>제외 표현 · {m.against}</span>}
               {m.learned&&<span>{m.learned==='follow'?'추적':'제외'} 사례와 유사</span>}
               {m.topic&&<span>유사도 {m.similarity?.toFixed(2)} · {m.topic}</span>}
-              <span>논조 · {m.tone}</span>
+              {r.model==='keyword-only'?<span>키워드로만 선별</span>:<span>논조 · {m.tone}</span>}
             </div>
             {!!r.decisions.length&&<details><summary>판정 이력 {r.decisions.length}건</summary>
               {r.decisions.map((d,i)=><p key={i}>{date(d.at)} KST · {d.reviewer} · {choices[d.choice]} {d.reason}</p>)}

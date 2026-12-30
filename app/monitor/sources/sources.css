@@ -3,6 +3,9 @@
 .dc-paste,.dc-summary,.dc-list {border-radius:15px;padding:22px;border:1px solid var(--line);background:white}
 .dc-layout section {display:flex; flex-direction:column; gap:13px}
 .dc-paste textarea {min-height:100px;line-height:1.5}
+.dc-agencies>div {display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px}
+.dc-row b small {font-weight:400;margin-top:3px}
+.dc-row b small a {color:var(--teal);text-decoration:underline}
 .dc-summary {background:var(--navy);color:#d8e9eb;border:none}
 .dc-summary h2,.dc-summary strong {color:white}
 .dc-summary p {font-size:14px}

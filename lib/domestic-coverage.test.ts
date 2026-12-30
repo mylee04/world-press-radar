@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { coverageRows, coverageCsv, collectionLabel, requiredNames } from './domestic-coverage';
+import { agenciesFor, allTenderNames, coverageRows, coverageCsv, collectionLabel, requiredNames } from './domestic-coverage';
 import { brandKey, domesticPublishers, regionalCount, regions } from './domestic-publishers';
 import { tenders } from "./domestic-tenders";
 
@@ -43,4 +43,17 @@ test('tender presets retain the official lists including unregistered names',()=
   const rows=coverageRows(tenders[0].names);
   assert.equal(rows.find(r=>r.requested==='전국매일')?.publisher,undefined);
   assert.equal(rows.find(r=>r.requested==='경인일보')?.publisher?.region,'경기');
+});
+
+test('combined tender review keeps separate legal and editorial names out of exact results',()=>{
+  assert.equal(allTenderNames.length,94);
+  assert.equal(agenciesFor('도민 일보').length,3);
+  assert.ok(coverageRows(allTenderNames).every(r=>r.publisher||r.followup));
+  const [alias,online,weekly,unknown]=coverageRows(['경기매일신문','일요서울i','일요서울','없는매체']);
+  assert.equal(alias.publisher,undefined);
+  assert.equal(alias.followup?.related,'경기매일');
+  assert.equal(online.publisher?.source,'일요서울i');
+  assert.equal(weekly.publisher,undefined);
+  assert.equal(unknown.followup,undefined);
+  assert.ok(coverageCsv([alias]).includes('법인명과 제호'));
 });

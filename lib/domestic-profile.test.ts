@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { domesticPresets } from './domestic-profile';
-import { parseCriteria, screen, type Watch } from './press-match';
+import { parseCriteria, screen, screeningTexts, scoreRows, type Watch } from './press-match';
 import { visibleWatches, rssAllowed } from './press-service';
 import { groupForeignStories } from './foreign-stories';
 import { domesticSample } from './domestic-desk';
@@ -49,4 +49,16 @@ test('domestic views preserve old profiles and enforce existing private-source p
   assert.equal(rssAllowed(admin),true);
   assert.equal(rssAllowed({...admin,allowedSources:['A']}),false);
   assert.equal(rssAllowed({...admin,roles:new Set(['read'])}),false);
+});
+
+test('keyword-only sources bypass embedding, feedback and accidental same-title vectors',()=>{
+  const title='군포시 문화 행사';
+  const article={...fixture,title,snippet:'',source:'한국일보',url:'https://www.hankookilbo.com/News/Read/A'};
+  const vectors=new Map([[title,[1,0]],[gunpo.topics[0],[1,0]]]);
+  const [row]=scoreRows(gunpo,[article],vectors,'model',[],new Date().toISOString());
+  assert.equal(row.match.similarity,null);
+  assert.equal(row.model,'keyword-only');
+  assert.equal(row.match.kind,'candidate');
+  row.decisions.push({choice:'follow',at:row.at,reviewer:'test',reason:''});
+  assert.ok(!screeningTexts(gunpo,[article],[row]).includes(title));
 });

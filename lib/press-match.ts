@@ -88,11 +88,14 @@ export function selectedRow(r: Screened) {
   return ['include','priority','follow'].includes(lastChoice(r));
 }
 export function feedback(rows: Screened[]) {
-  return rows.filter(r=>['mute','follow'].includes(lastChoice(r)))
+  return rows.filter(r=>semanticInput(r.article)&&['mute','follow'].includes(lastChoice(r)))
     .sort((a,b)=>b.decisions.at(-1)!.at.localeCompare(a.decisions.at(-1)!.at)).slice(0,20);
 }
+// Keep the Hankook Ilbo feed out of model inference and example matching.
+const semanticInput=(article:Article)=>article.source!=='한국일보' &&
+  !/^https?:\/\/(?:[a-z0-9-]+\.)*hankookilbo\.com(?:[/:]|$)/i.test(article.url);
 export function screeningTexts(criteria:Criteria, articles: Article[], previous: Screened[]) {
-  return [...new Set([...criteria.topics,...(criteria.context?koreanTone:toneAnchors),...feedback(previous).map(r=>articleText(r.article)),...articles.map(articleText)])];
+  return [...new Set([...criteria.topics,...(criteria.context?koreanTone:toneAnchors),...feedback(previous).map(r=>articleText(r.article)),...articles.filter(semanticInput).map(articleText)])];
 }
 
 export function screen(criteria: Criteria, article: Article, vectors: Corpus, previous: Screened[]=[]): Match {
@@ -100,7 +103,7 @@ export function screen(criteria: Criteria, article: Article, vectors: Corpus, pr
   const find=(terms:string[],location=false)=>terms.find(term=>termIn(text,term,location&&!!criteria.context)) || '';
   const hit=find(criteria.keywords,true), against=find(criteria.exclusions), urgent=find(criteria.alerts);
   const context=find(criteria.context||[],true);
-  const vector=vectors.get(articleText(article));
+  const vector=semanticInput(article)?vectors.get(articleText(article)):undefined;
   const score=(key:string)=> {
     const other=vectors.get(key);
     return other && vector ? dot(vector,other) : null;
@@ -137,7 +140,8 @@ export function screen(criteria: Criteria, article: Article, vectors: Corpus, pr
 }
 export function scoreRows(criteria: Criteria, articles:Article[], vectors:Corpus, model:string, history:Screened[], at:string): Screened[] {
   return articles.map(article=>({
-    article, match:screen(criteria,article,vectors,history),model,at,rule:criteria.context?domesticVersion:screeningVersion,decisions:[],
+    article, match:screen(criteria,article,vectors,history),model:semanticInput(article)?model:'keyword-only',
+    at,rule:criteria.context?domesticVersion:screeningVersion,decisions:[],
   }));
 }
 

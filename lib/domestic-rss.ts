@@ -28,20 +28,67 @@ function publicationTime(value: string, localTime: boolean) {
   return Date.parse(value);
 }
 
+type Headline={stamp:string;title:string;link:string};
+
+// Only inspect the public listing. Never follow an article or parse a summary.
+function* listedHeadlines(feed:Feed,raw:string):Generator<Headline> {
+  const html=raw.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi,'');
+  const mobile=feed.url.endsWith('/b.html');
+  const entries=mobile ? /<a\s+href=['"](\/a\.html\?uid=\d+(?:&sc=&sc2=)?)['"][^>]*>([\s\S]*?)<\/a>/gi :
+    /<article\b[^>]*>([\s\S]*?)<\/article>/gi;
+  for(const match of html.matchAll(entries)) {
+    const body=mobile?match[2]:match[1];
+    let subject:RegExpMatchArray|null;
+    let date:RegExpMatchArray|null;
+    let path:string|undefined;
+    if(mobile) {
+      subject=body.match(/<span class=['"]main_title['"]>([^<]+)<\/span>/i);
+      date=body.match(/<span class=['"]etc['"]>(\d{4}\.\d\d\.\d\d) \[(\d\d:\d\d)\]<\/span>/i);
+      path=match[1].split('&')[0];
+    } else if(feed.articleHost==='www.ekn.kr') {
+      subject=body.match(/<h1 class=['"]news-list-title['"]>([^<]+)<\/h1>/i);
+      date=body.match(/<span class=['"]news-list-date_info['"][^>]*>(\d{4}\.\d\d\.\d\d) (\d\d:\d\d)</i);
+      path=body.match(/<a href=['"]\/\/www\.ekn\.kr(\/web\/view\.php\?key=\d+)['"]/i)?.[1];
+    } else if(feed.articleHost==='www.newspim.com') {
+      subject=body.match(/<strong class="subject">\s*<a href="\/news\/view\/\d+">([^<]+)<\/a>/i);
+      date=body.match(/<span class="date">(\d{4}-\d\d-\d\d) (\d\d:\d\d)<\/span>/i);
+      path=subject?.[0].match(/href="([^"]+)"/)?.[1];
+    } else continue;
+    if(!subject||!date||!path)continue;
+    yield {stamp:date[1].replaceAll('.','-')+' '+date[2]+':00',
+      title:normalizeHtmlText(subject[1]).trim(),link:'https://'+feed.articleHost+path};
+  }
+}
+
+function* xmlHeadlines(feed:Feed,xml:string):Generator<Headline> {
+  const isMap=feed.kind==='sitemap';
+  const entry=isMap?/<url\b[^>]*>([\s\S]*?)<\/url>/gi:/<item\b[^>]*>([\s\S]*?)<\/item>/gi;
+  for(const [,body] of xml.matchAll(entry)) {
+    // JTBC uses unprefixed children in news:news. Do not pick up image titles.
+    const jtbc=isMap&&feed.articleHost==='news.jtbc.co.kr'
+      ? body.match(/<news:news\b[^>]*>([\s\S]*?)<\/news:news>/i)?.[1] : undefined;
+    yield {
+      stamp:isMap ? tag(body,'news:publication_date') || tag(jtbc||'','publication_date') : tag(body,'pubDate') || tag(body,'dc:date'),
+      title:isMap ? tag(body,'news:title') || tag(jtbc||'','title') : tag(body,'title'),
+      link:tag(body,isMap?'loc':'link'),
+    };
+  }
+}
+
 function readEntries(feed: Feed, raw: string, now: number): Result {
-  const xml = raw.replace(/<!--[\s\S]*?-->|<\?xml[^>]*\?>/gi, '').trim();
-  const isMap = feed.kind === 'sitemap';
-  const valid = isMap ? /^<urlset\b[\s\S]*<\/urlset>$/i : /^<rss\b[\s\S]*<\/rss>$/i;
-  if (!valid.test(xml) || /<!DOCTYPE/i.test(xml)) return unavailable('invalid_feed');
-  const entry = isMap ? /<url\b[^>]*>([\s\S]*?)<\/url>/gi : /<item\b[^>]*>([\s\S]*?)<\/item>/gi;
+  const doc=raw.replace(/<!--[\s\S]*?-->|<\?xml[^>]*\?>/gi,'').trim();
+  const listing=feed.kind==='html';
+  const valid=listing ? /<html\b/i.test(doc) : feed.kind==='sitemap' ?
+    /^<urlset\b[\s\S]*<\/urlset>$/i.test(doc) : /^<rss\b[\s\S]*<\/rss>$/i.test(doc);
+  if(!valid || (!listing && /<!DOCTYPE/i.test(doc)))return unavailable('invalid_feed');
+  const entries=listing?listedHeadlines(feed,doc):xmlHeadlines(feed,doc);
   const found = new Map<string, Article>();
-  for (const [,body] of xml.matchAll(entry)) {
-    const stamp = isMap ? tag(body, 'news:publication_date') : tag(body, 'pubDate') || tag(body, 'dc:date');
+  let parsed=false;
+  for (const {stamp,title,link} of entries) {
+    parsed=true;
     const time = publicationTime(stamp, feed.localTime);
     if (!Number.isFinite(time) || time > now || now - time > maxAge) continue;
-    const title = tag(body, isMap ? 'news:title' : 'title');
-    if (title.length > 1000 || !/[가-힣]/.test(title)) continue;
-    const link = tag(body, isMap ? 'loc' : 'link');
+    if (!title || title.length > 1000 || !/[가-힣]/.test(title)) continue;
     if (!/^https?:\/\//i.test(link) || link.length > 2048) continue;
     let url: URL;
     try { url = new URL(link); } catch { continue; }
@@ -55,6 +102,7 @@ function readEntries(feed: Feed, raw: string, now: number): Result {
       sourceCountry: 'KR', language: 'ko', country: '', snippet: '',
     });
   }
+  if(listing&&!parsed)return unavailable('invalid_feed');
   const items = [...found.values()].sort((a,b) => b.publicationDatetime.localeCompare(a.publicationDatetime)).slice(0,30);
   return {items, status: items.length ? 'ok' : 'empty'};
 }
