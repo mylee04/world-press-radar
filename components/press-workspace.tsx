@@ -2,6 +2,9 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { domesticPublishers, publisherFor, regions } from '@/lib/domestic-publishers';
+import type { Board } from '@/lib/press-briefing';
+import { PressBriefings } from './press-briefings';
+import { PressInsights } from './press-insights';
 import { MonitorScope } from './monitor-scope';
 import { domesticPresets, isDomesticInput } from '@/lib/domestic-profile';
 import { editions, editionWindow, type Edition } from '@/lib/domestic-desk';
@@ -51,7 +54,8 @@ async function request<T>(domestic:boolean,id:string, command?:Command):Promise<
   return json;
 }
 
-function Results({watch,local,busy,decide,openDesk,demo=false}:{
+function Results({watch,local,busy,decide,openDesk,demo=false,pendingBrief}:{
+  pendingBrief?:{current:boolean};
   watch:Watch;local:boolean;busy:boolean;decide:(command:Command)=>void;demo?:boolean;openDesk:(rows:Screened[],edition:Edition,day:string)=>void;
 }) {
   const [queue,setQueue]=useState<typeof queues[number]>('검토 대기');
@@ -97,6 +101,8 @@ function Results({watch,local,busy,decide,openDesk,demo=false}:{
   return <>
     {watch.running && <p role="status" className="fm-warn">새 기사를 읽고 관심 주제와 비교하고 있습니다. 완료되면 결과가 갱신됩니다.</p>}
     {watch.error && <p role="alert" className="fm-warn">{watch.lastAttempt && date(watch.lastAttempt)+' KST · '}{watch.error}</p>}
+    {domestic && <PressBriefings pending={pendingBrief} watch={watch} demo={demo} local={local}
+      send={q=>request<Board>(true,watch.id,{...q,action:'brief',id:watch.id})}/>}
     {scan && <>
       <div className="pm-summary">
         <div className="fm-line">
@@ -124,7 +130,7 @@ function Results({watch,local,busy,decide,openDesk,demo=false}:{
         <button onClick={()=>{setQueue('주의');setLimit(12);}}>주의 기사 보기</button>
       </div>}
       {domestic && <section className="pm-issues" aria-label="발행 시간별 검토 목록">
-        <label>보고 기준일 (KST)<input type="date" value={day} onChange={e=>{setDay(e.target.value);setLimit(12);}}/></label>
+        <label>수동 검토일 (고정 시간 · KST)<input type="date" value={day} onChange={e=>{setDay(e.target.value);setLimit(12);}}/></label>
         {editions.map(ed=>{
           const set=inEdition(ed);
           return <button key={ed} aria-pressed={ed===edition} disabled={ed!=='전체'&&!editionWindow(ed,day)}
@@ -134,6 +140,7 @@ function Results({watch,local,busy,decide,openDesk,demo=false}:{
           </button>;
         })}
       </section>}
+      {domestic && <PressInsights rows={rows.filter(r=>isPending(r)||selectedRow(r))} demo={demo}/>}
       <div className="pm-review">
         <div className="fm-head"><div><h2>{demo?'군포시 선별 체험':local?'파일 선별 결과':'검토 목록'}</h2>
           <p className="fm-dim">{demo?'가상 기사입니다. 검수자에 별칭을 넣고 관련 기사를 선정해 검수실로 보내세요.':local?'현재 탭에서만 유지됩니다. 사본이나 검수 기록을 저장해 두세요.':'자동 제외 중 최대 5건을 표본으로 남깁니다. 제외 탭에서 누락을 확인하세요.'}</p></div>
@@ -220,6 +227,8 @@ function Panel({open,domestic,demo=false}:{open:(draft:Draft)=>void;domestic:boo
   });
   const [partial,setPartial]=useState(false);
   const sequence=useRef(0);
+  const pendingBrief=useRef(false);
+  const mayChange=()=>!pendingBrief.current||window.confirm('저장하지 않은 보고서 변경 사항을 버릴까요?');
   const watch=local||portal?.watch;
   async function reload(id='',command?:Command) {
     const n=++sequence.current;
@@ -278,6 +287,7 @@ function Panel({open,domestic,demo=false}:{open:(draft:Draft)=>void;domestic:boo
     open({batch,title:watch.criteria.name,edition,day});
   }
   function start(c:Criteria) {
+    if(!mayChange())return;
     setForm(fields(c));setSource(portal?.rss?feed:'file');setAuto(false);setEdit(true);setError('');
   }
   useEffect(()=>{
@@ -292,7 +302,7 @@ function Panel({open,domestic,demo=false}:{open:(draft:Draft)=>void;domestic:boo
     {!portal && working && <p role="status">프로필을 불러오고 있습니다.</p>}
     {portal && <>
       {!local && !edit && <div className="fm-head pm-switch">
-        <label>모니터링 프로필<select disabled={working} value={watch?.id||''} onChange={e=>void reload(e.target.value)}>
+        <label>모니터링 프로필<select disabled={working} value={watch?.id||''} onChange={e=>{if(mayChange())void reload(e.target.value);}}>
           {portal.list.map(p=><option key={p.id} value={p.id}>{p.name} {p.auto?'· 자동':''}</option>)}
         </select></label>
         <div className="fm-tools">
@@ -343,18 +353,21 @@ function Panel({open,domestic,demo=false}:{open:(draft:Draft)=>void;domestic:boo
               setLocal(undefined);setEdit(!portal.watch);setError('');
             }}>파일 분석 종료</button>:<div className="fm-tools">
               <button className="fm-primary" disabled={working||watch.running} onClick={()=>void reload(watch.id,{action:'run',id:watch.id})}>지금 선별</button>
-              <button disabled={working} onClick={()=>void reload(watch.id,{action:'auto',id:watch.id,auto:!watch.auto})}>{watch.auto?'자동 선별 중지':'15분 자동 선별 시작'}</button>
+              <button disabled={working} onClick={()=>{
+                if(pendingBrief.current){window.alert('먼저 보고서 편집을 마쳐 주세요.');return;}
+                void reload(watch.id,{action:'auto',id:watch.id,auto:!watch.auto});
+              }}>{watch.auto?'자동 선별 중지':'15분 자동 선별 시작'}</button>
             </div>}
           </div>
           <details><summary>선별 기준 {local?'보기':watch.auto?'· 15분마다 실행 중':'· 수동 실행'}</summary>
             {visibleLabels.map(k=><p key={k}><b>{labels[k]}</b>　{watch.criteria[k]?.join(' / ')||'없음'}</p>)}
             {!local&&<><p>프로필별 최대 7일, 200건 보관 · 같은 접근 토큰을 쓰는 담당자끼리 공유합니다.</p>
               <button disabled={working} onClick={()=>{
-                if(window.confirm('이 프로필과 판정 기록을 모두 삭제할까요?'))void reload('',{action:'remove',id:watch.id});
+                if(window.confirm('이 프로필과 판정 기록, 보고서 및 전송 예약을 모두 삭제할까요?'))void reload('',{action:'remove',id:watch.id});
               }}>프로필 삭제</button></>}
           </details>
         </div>
-        <Results key={watch.id} watch={watch} local={!!local} busy={working} decide={decide} openDesk={openDesk}/>
+        <Results pendingBrief={pendingBrief} key={watch.id} watch={watch} local={!!local} busy={working} decide={decide} openDesk={openDesk}/>
       </>}
     </>}
   </>;

@@ -1,0 +1,27 @@
+.fm .pb {margin: 16px 0; border-radius: 15px; border: 1px solid var(--line); padding: clamp(14px,3vw,22px); background: #fff}
+.fm .pb .pb-top {gap: 10px}
+.pb-top button {margin-left:auto}
+.pb-badge {padding: 4px 9px; font-size: 12px; background:#e3f2ee; color:var(--teal); border-radius:6px; font-weight:650}
+.fm .pb-body,.pb-issue {display:grid; gap:12px; margin-top:10px}
+.pb summary {color:var(--teal); font-size:14px}
+.pb details p, .pb .fm-dim {font-size:13px; color:var(--muted); margin-top:5px}
+.pb .pb-fields,.pb-picker {display:flex; flex-wrap:wrap; gap:12px; align-items:flex-end}
+.fm .pb .pb-fields {margin: 10px 0}
+.pb .pb-fields label:not(.fm-check),.pb-picker label {flex:1 1 120px}
+.pb-picker label:has(select:only-child):last-child {flex-basis:222px}
+.pb .pb-picker {padding-top:13px; border-top:1px solid var(--line)}
+.pb .pb-picker + p {margin-top:-4px}
+.fm .pb .pb-issue {margin:0; border-radius:10px; background:var(--shade); padding:14px}
+.pb article {display:grid; gap:7px; border-top:1px solid var(--line); padding:8px 0}
+.pb article .fm-line {color:var(--muted); font-size:13px}
+.pb article a {line-height:1.7}
+.pb .pb-draft {background:white; border-left:3px solid var(--teal); padding:12px 14px; line-height:1.7}
+.pb .pb-warn {color:var(--warn); font-size:14px}
+.fm .pb [role=status] {color:var(--teal); margin-top:10px}
+@media(max-width:580px) {
+  .pb .pb-picker button,.pb .pb-picker label:last-child,.pb .pb-fields label:not(.fm-check) {flex-basis:100%}
+  .pb .pb-top button {margin-left:0}
+  .pb .pb-top h2 {font-size:18px}
+  .pb .pb-issue {padding:10px}
+  .pb input[type=date] {max-width:100%; min-width:0}
+}

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readEntry, type Entry } from './foreign-monitor';
+import { defaultSchedule, issueFor } from './press-schedule';
 import { domesticHwpx, domesticReport, type ReportOptions } from './domestic-report';
 
 function fixture(id:string, time:string, urgent=false): Entry {
@@ -56,4 +57,26 @@ test('Example documents are labeled and do not export example article links', ()
   const archive = new TextDecoder().decode(domesticHwpx(demo));
   assert.match(archive,/가상 예시/);
   assert.doesNotMatch(archive,/example.org/);
+});
+
+test('approved scheduled issue exports the actual weekend interval, deadline and approval timestamp', () => {
+  const scheduled = issueFor({...defaultSchedule, morning:'07:30', evening:'17:15', lead:45}, '2026-12-28', '조간');
+  const approvedTime = Date.parse('2026-12-28T07:05:00+09:00');
+  const entries = [
+    fixture('prior','25T16:29'), fixture('first','25T16:30'), fixture('weekend','26T11:30'),
+    fixture('last','28T06:44'), fixture('next','28T06:45'), fixture('revoked','28T06:30'),
+  ];
+  entries[5].review.rights = false;
+  const report = domesticReport({...options, edition:'석간', entries, scheduled, approvedTime},
+    Date.parse('2026-12-31T12:00:00+09:00'))!;
+  assert.equal(report.issue,'2026-12-28 조간');
+  assert.equal(report.filename,'국내-보도-2026-12-28-조간.hwpx');
+  assert.equal(report.created,'승인 2026-12-28 07:05 KST');
+  assert.match(report.scope,/마감 2026-12-28 07:30 KST/);
+  assert.match(report.period,/2026-12-25 16:30 이상 ~ 2026-12-28 06:45 미만/);
+  assert.deepEqual(report.items.map(row=>row.summary), ['last','weekend','first'].map(id=>'검수한 요약 <'+id+'> & 현황'));
+  const archive = new TextDecoder().decode(domesticHwpx(report));
+  assert.match(archive,/마감 2026-12-28 07:30 KST/);
+  assert.match(archive,/승인 2026-12-28 07:05 KST/);
+  assert.doesNotMatch(archive,/예시신문 (?:prior|next|revoked)/);
 });

@@ -7,6 +7,8 @@ import { isDomesticInput } from './domestic-profile';
 import { collectForeignRss } from './foreign-rss';
 import { isKorea, readEntry, type Article } from './foreign-monitor';
 import { readNewsArticlesForApi } from './news-api-store';
+import { briefCommand, captureDue, dueIssue, finishDelivery, prepareDelivery, pruneBriefs, type BriefWatch } from './press-briefing';
+import { deliverBrief, deliveryTarget } from './press-delivery';
 import { embed } from './press-vectors';
 import { choices, parseCriteria, scoreRows, screeningTexts, type Choice, type Screened, type Watch } from './press-match';
 
@@ -34,12 +36,13 @@ function save(p:Policy, watches:Watch[]){
   writeFileSync(tmp,JSON.stringify(watches),{mode:0o600,flag:'wx'});
   renameSync(tmp,filename);
 }
-function load(p:Policy):Watch[] {
-  let watches:Watch[];
+function load(p:Policy):BriefWatch[] {
+  let watches:BriefWatch[];
   try { watches=JSON.parse(readFileSync(path(p),'utf8')); }
   catch(err){if ((err as NodeJS.ErrnoException).code==='ENOENT') return []; throw err;}
   let pruned=false;
   for(const w of watches){
+    if(pruneBriefs(w,Date.now())) pruned=true;
     const before=w.rows.length;
     w.rows=w.rows.filter(row=>Date.parse(row.at)>=Date.now()-retention);
     if(w.rows.length!==before){w.trimmed=true; pruned=true;}
@@ -47,7 +50,7 @@ function load(p:Policy):Watch[] {
   if(pruned) save(p,watches);
   return watches;
 }
-export function visibleWatches(all:Watch[],scope:string|null) {
+export function visibleWatches(all:BriefWatch[],scope:string|null) {
   if(scope!=='kr' && scope!=='world') return all;
   return all.filter(w=>isDomesticInput(w.input)===(scope==='kr'));
 }
@@ -57,15 +60,16 @@ function view(p:Policy, id:string,scope:string|null){
   return {
     rss:rssAllowed(p),
     list:watches.map(w=>({id:w.id,name:w.criteria.name,auto:w.auto,input:w.input,running:watchers.has(w.id),error:w.error})),
-    watch:selected?{...selected,running:watchers.has(selected.id)}:null,
+    watch:selected?{...selected,desk:undefined,running:watchers.has(selected.id)}:null,
   };
 }
 let rssCache:{at:number; pending:ReturnType<typeof collectForeignRss>}|undefined;
 let domesticCache:{at:number;pending:ReturnType<typeof collectDomesticRss>}|undefined;
-async function source(p:Policy,w:Watch){
+async function source(p:Policy,w:BriefWatch){
   if(w.input==='kr') {
     if(!rssAllowed(p)) throw Error('국내 매체 접근 범위를 확인하세요.');
-    if(!domesticCache || Date.now()-domesticCache.at>5*60_000)
+    const cutoff=dueIssue(w,Date.now())?.prepare??0;
+    if(!domesticCache || domesticCache.at<cutoff || Date.now()-domesticCache.at>5*60_000)
       domesticCache={at:Date.now(),pending:collectDomesticRss()};
     const {items,feeds}=await domesticCache.pending;
     if(!items.length) throw Error('국내 수집 실패');
@@ -133,6 +137,7 @@ async function run(p:Policy,w:Watch) {
       feeds:data.feeds,partial:data.partial||batch.length<data.items.length};
     current.lastAttempt=at;
     delete current.error;
+    captureDue(current,Date.parse(at),Date.now());
     save(p,all);
   } catch {
     const all=load(p);
@@ -145,12 +150,38 @@ function begin(p:Policy,w:Watch) {
   const task=run(p,w).catch(()=>console.error('[press-monitor] failed to persist scan')).finally(()=>watchers.delete(w.id));
   watchers.set(w.id,task);
 }
+function dispatch(p:Policy,w:BriefWatch,all:BriefWatch[],now:number) {
+  for(const b of w.desk?.reports??[]){
+    // A crash or timeout leaves the outcome unknown. Never retry without explicit confirmation.
+    if(b.status==='sending' && now-(b.history.at(-1)?.at??0)>120_000){
+      finishDelivery(b,false,now);
+      save(p,all);
+      continue;
+    }
+    const job=prepareDelivery(w,b,now);
+    if(!job) continue;
+    save(p,all);
+    void deliverBrief(w.id,p.tokenHash,job.target,job.id,job.payload).then(ok=>{
+      const fresh=load(p);
+      const current=fresh.find(x=>x.id===w.id)?.desk?.reports.find(x=>x.key===b.key);
+      if(!current || current.version!==b.version || current.approvedAt!==b.approvedAt) return;
+      finishDelivery(current,ok,Date.now());
+      save(p,fresh);
+    }).catch(()=>console.error('[press-monitor] cannot persist delivery result'));
+  }
+}
 export function startMonitoring(policies:Policy[]) {
   const tick=()=>{
     for(const p of policies) {
       if(!p.roles.has('read')) continue;
       try {
-        for(const w of load(p)) if(w.auto && (!w.lastAttempt || Date.now()-Date.parse(w.lastAttempt)>=delay)) begin(p,w);
+        const all=load(p);
+        const now=Date.now();
+        for(const w of all) {
+          if(w.desk && isDomesticInput(w.input) && (w.input!=='kr'||rssAllowed(p))) dispatch(p,w,all,now);
+          const last=w.lastAttempt?Date.parse(w.lastAttempt):0;
+          if(w.auto && (now-last>=delay || (dueIssue(w,now)?.prepare??0)>last)) begin(p,w);
+        }
       } catch { console.error('[press-monitor] cannot read profile settings'); }
     }
   };
@@ -203,6 +234,15 @@ export async function pressRequest(req:IncomingMessage,p:Policy,url:URL) {
     }
     const all=load(p);
     let current=visibleWatches(all,scope).find(w=>w.id===q.id);
+    if(q.action==='brief') {
+      if(!current || scope!=='kr' || !isDomesticInput(current.input) || (current.input==='kr' && !rssAllowed(p)))
+        throw new BadRequest('국내 프로필을 다시 선택하세요.');
+      let body;
+      try {body=briefCommand(current,q,Date.now(),deliveryTarget(current.id,p.tokenHash));}
+      catch(e){throw new BadRequest((e as Error).message);}
+      if(q.op!=='open') save(p,all);
+      return {status:200,body};
+    }
     let scan=false;
     if(q.action==='create'){
       if(all.length>=10) throw new BadRequest('프로필은 최대 10개입니다.');
@@ -224,6 +264,10 @@ export async function pressRequest(req:IncomingMessage,p:Policy,url:URL) {
         all.splice(all.indexOf(current),1);
       }else if(q.action==='auto'){
         current.auto=q.auto===true;
+        if(!current.auto && current.desk?.schedule.enabled){
+          current.desk.schedule.enabled=false;
+          current.desk.revision++;
+        }
       }else if(q.action==='run'){
         if(current.lastAttempt && Date.now()-Date.parse(current.lastAttempt)<30_000)
           throw new BadRequest('수동 재조회는 30초 간격으로 가능합니다.');

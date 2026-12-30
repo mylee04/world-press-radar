@@ -1,4 +1,5 @@
 import { editionWindow } from './domestic-desk';
+import type { Issue } from './press-schedule';
 import { isKorea, kst, reportRows, type Entry } from './foreign-monitor';
 import { writeHwpx, type Paragraph } from './domestic-report-hwpx';
 
@@ -9,14 +10,19 @@ export type ReportOptions = {
   label: string;
   edition?: string;
   issueDate?: string;
+  scheduled?: Issue;
+  approvedTime?: number;
 };
 
 // Use a single approved-row projection for print, HWPX and its text preview.
 // Unapproved articles never influence the issue period, totals or group labels.
 export function domesticReport(options: ReportOptions, now = Date.now()) {
-  const { entries, label, demo, partial, edition = '전체', issueDate = '' } = options;
+  const { entries, label, demo, partial, scheduled, approvedTime } = options;
+  const edition = scheduled?.edition ?? options.edition ?? '전체';
+  const issueDate = scheduled?.day ?? options.issueDate ?? '';
+  const stampedAt = approvedTime ?? now;
   if (edition !== '전체' && edition !== '조간' && edition !== '석간') return null;
-  const window = editionWindow(edition, issueDate);
+  const window = scheduled ?? editionWindow(edition, issueDate);
   if (edition !== '전체' && !window) return null;
   const domestic = entries.filter(({article, review}) => {
     if (!isKorea(review.publisher)) return false;
@@ -33,15 +39,17 @@ export function domesticReport(options: ReportOptions, now = Date.now()) {
     ? '발행 범위 ' + kst(window.start) + ' 이상 ~ ' + kst(window.end) + ' 미만'
     : '선택 기사 발행 시각 ' + dates[0] + (dates[0] === dates.at(-1) ? '' : ' ~ ' + dates.at(-1));
   const issue = window ? issueDate + ' ' + edition : '전체 기간';
-  const scope = [demo ? '가상 예시' : '내부 검토본', partial ? '일부 자료' : '',
-    window && now < window.end ? '마감 전' : ''].filter(Boolean).join(' · ');
+  const scope = [demo ? '가상 예시' : approvedTime !== undefined ? '내부 승인본' : '내부 검토본',
+    partial ? '일부 자료' : '',
+    scheduled ? '마감 ' + kst(scheduled.due) + ' KST' : window && now < window.end ? '마감 전' : '',
+  ].filter(Boolean).join(' · ');
   const totals = '승인 ' + rows.length + '건   ·   기사군 ' + groups.size + '개   ·   출처 ' + publishers.size + '개   ·   긴급 ' + urgent + '건';
   rows.sort((a, b) =>
     Number(b.urgent === '긴급') - Number(a.urgent === '긴급') || b.published.localeCompare(a.published));
   return {
     title: label.trim() || '국내 언론 보도 동향',
-    issue, scope, period: period + ' KST', totals, created: '작성 ' + kst(now) + ' KST',
-    filename: (demo ? '예시-' : '') + '국내-보도-' + (window ? issueDate + '-' + edition : '전체-' + kst(now).slice(0,10)) + '.hwpx',
+    issue, scope, period: period + ' KST', totals, created: (approvedTime !== undefined ? '승인 ' : '작성 ') + kst(stampedAt) + ' KST',
+    filename: (demo ? '예시-' : '') + '국내-보도-' + (window ? issueDate + '-' + edition : '전체-' + kst(stampedAt).slice(0,10)) + '.hwpx',
     items: rows.map((row, index) => ({
       heading: String(index+1).padStart(2, '0') + '   ' + (row.urgent === '긴급' ? '[긴급] ' : '') + row.source,
       urgent: row.urgent === '긴급', summary: row.summary, link: demo ? '' : row.url,
