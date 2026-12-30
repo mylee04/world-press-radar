@@ -176,6 +176,13 @@ async function readCommand(req:IncomingMessage){
 export async function pressRequest(req:IncomingMessage,p:Policy,url:URL) {
   try {
     const scope=url.searchParams.get('scope');
+    if(req.method==='GET' && scope==='kr' && url.searchParams.get('coverage')==='1') {
+      // Only return observation metadata from this operator's own completed scans.
+      const profiles=rssAllowed(p)?load(p).filter(w=>w.input==='kr'):[];
+      const scan=profiles.flatMap(w=>w.scan?[w.scan]:[]).sort((a,b)=>b.at.localeCompare(a.at))[0];
+      const failed=profiles.some(w=>w.error && w.lastAttempt && (!scan||w.lastAttempt>=scan.at));
+      return {status:200,body:{observation:scan?{at:scan.at,feeds:scan.feeds}:null,failed}};
+    }
     if(req.method==='GET') return {status:200,body:view(p,url.searchParams.get('id')||'',scope)};
     const q=await readCommand(req);
     if(q.action==='screen') {

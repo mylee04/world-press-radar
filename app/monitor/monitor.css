@@ -135,3 +135,8 @@ body:has(.fm) .site-header nav a[href$="/monitor/"] {background: #133749; color:
 .monitor-scope a:not([aria-current]):hover {background: #f8fbfa}
 .monitor-scope + .fm {padding-top: 16px}
 @media print { .monitor-scope, .article-storage-notice {display: none!important} }
+
+@media (max-width: 540px) {
+  .monitor-scope {max-width:100%; font-size:13px; flex-wrap:wrap}
+  .monitor-scope a {padding:7px 10px}
+}

@@ -89,3 +89,22 @@ test('failed responses stay visible and cannot mask good publishers', async () =
   assert.equal(items.length,1);
   assert.equal(items[0].source,'서울신문');
 });
+
+test('a single transient failure is retried once without retrying blocked feeds',async()=>{
+  let attempts=0,blocked=0;
+  const {feeds}=await simulate(url=>{
+    if(url.hostname==='www.kgnews.co.kr'){
+      if(++attempts===1)throw new Error('connection lost');
+      return new Response(rss(story('https://www.kgnews.co.kr/story',ago(2))));
+    }
+    if(url.hostname==='www.seoul.co.kr'){
+      blocked++;
+      return new Response(null,{status:403});
+    }
+    return new Response(rss(''));
+  });
+  assert.equal(attempts,2);
+  assert.equal(blocked,1);
+  const entry=feeds.find(f=>f.source==='경기신문');
+  assert.ok(entry?.checkedAt&&entry.newestAt&&entry.count===1);
+});

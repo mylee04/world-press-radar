@@ -24,7 +24,7 @@ export type Screened = {
 };
 export type Scan = {
   at: string; model: string; input: number; matched: number; excluded: number; partial: boolean;
-  feeds: {source:string;country:string;status:string;count:number}[];
+  feeds: {source:string;country:string;status:string;count:number;checkedAt?:string;newestAt?:string|null}[];
 };
 export type Watch = {
   id: string; criteria: Criteria; auto: boolean; input: 'rss'|'news'|'kr'|'kr-news'; revision: number;

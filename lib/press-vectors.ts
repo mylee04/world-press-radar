@@ -15,8 +15,14 @@ export async function embed(texts:string[]):Promise<{vectors:Corpus; model:strin
   const vectors:Corpus=new Map();
   const queue:string[]=[];
   for(const text of unique){
-    const found=cache.get(hash(text));
-    if(found) vectors.set(text,found); else queue.push(text);
+    const id=hash(text);
+    const found=cache.get(id);
+    if(found) {
+      // Keep hot headlines across successive domestic and international scans.
+      cache.delete(id);
+      cache.set(id,found);
+      vectors.set(text,found);
+    } else queue.push(text);
   }
   for(let i=0;i<queue.length;i+=32){
     const batch=queue.slice(i,i+32);
@@ -29,7 +35,7 @@ export async function embed(texts:string[]):Promise<{vectors:Corpus; model:strin
     data.vectors.forEach((v,j)=>{
       if(!Array.isArray(v)||v.length!==384||!v.every(Number.isFinite)) throw Error('벡터 형식 오류');
       vectors.set(batch[j],v);
-      if(cache.size>=4096) cache.delete(cache.keys().next().value!);
+      if(cache.size>=8192) cache.delete(cache.keys().next().value!);
       cache.set(hash(batch[j]),v);
     });
   }

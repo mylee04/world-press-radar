@@ -1,0 +1,33 @@
+.dc {padding-bottom: 44px}
+.dc-layout {display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:12px}
+.dc-paste,.dc-summary,.dc-list {border-radius:15px;padding:22px;border:1px solid var(--line);background:white}
+.dc-layout section {display:flex; flex-direction:column; gap:13px}
+.dc-paste textarea {min-height:100px;line-height:1.5}
+.dc-summary {background:var(--navy);color:#d8e9eb;border:none}
+.dc-summary h2,.dc-summary strong {color:white}
+.dc-summary p {font-size:14px}
+.dc-counts {display:grid;grid-template-columns:repeat(3,1fr);font-size:14px;border-block:1px solid #ffffff29;padding:14px 0;margin:5px 0}
+.dc-counts div+div {padding-left:18px;border-left:1px solid #ffffff29}
+.dc-counts strong {display:block;font-size:clamp(24px,3vw,34px);line-height:1.25;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.dc-counts div:first-child strong {color:#86e2c8}
+.dc .dc-list {margin-top:16px}
+.dc .dc-list .fm-tools select,.dc .dc-list .fm-tools input {width:150px;max-width:100%;flex:1 1 120px}
+.dc-results {display:flex;flex-wrap:wrap;justify-content:space-between;color:var(--muted);font-size:13px;gap:6px;margin:12px 0}
+.dc-row {display:grid;align-items:center;grid-template-columns:1.4fr .75fr 1fr 1fr;border-bottom:1px solid var(--line);gap:12px;padding:14px;font-size:14px}
+.dc-list:has(.dc-row > :nth-child(5)) .dc-row {grid-template-columns:1.4fr .7fr 1fr 1.45fr 1fr}
+.dc-row small {display:block;color:var(--muted);font-size:12px}
+.dc-row b a {color:var(--navy);text-decoration:none}
+.dc-row b a:hover {text-decoration:underline}
+.dc-head {background:var(--shade);color:var(--muted);font-size:13px;font-weight:600;border-radius:8px 8px 0 0}
+.dc-on,.dc-off {width:fit-content;border-radius:6px;padding:3px 7px;font-weight:600;font-size:13px}
+.dc-on {color:#006558;background:#e4f4ee}
+.dc-off {color:#933a18;background:#ffe9df}
+.dc-more {display:block;margin:16px auto 0}
+@media(max-width:790px) {
+ .dc-layout {grid-template-columns:1fr;gap:12px}
+ .dc-list,.dc-summary,.dc-paste {padding:16px}
+ .dc .dc-row,.dc-list:has(.dc-row > :nth-child(5)) .dc-row {grid-template-columns:1fr 1fr;gap:6px;padding:14px 2px}
+ .dc-row b {grid-column:1/-1;font-size:16px}
+ .dc .dc-head {display:none}
+ .dc-row span:last-child::before {content:'권한 · ';color:var(--muted)}
+}

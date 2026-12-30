@@ -3,76 +3,7 @@ import { resolve } from 'node:path';
 import { normalizeHtmlText } from './html-entities';
 import type { Article } from './foreign-monitor';
 
-type Feed = {
-  source: string;
-  url: string;
-  kind: 'rss' | 'sitemap';
-  articleHost: string;
-  localTime: boolean;
-};
-
-function rss(source: string, url: string, articleHost = new URL(url).hostname, localTime = false): Feed {
-  return {source, url, articleHost, kind: 'rss', localTime};
-}
-
-function sitemap(source: string, url: string): Feed {
-  return {...rss(source, url), kind: 'sitemap'};
-}
-
-// These Korean publishers supply local YYYY-MM-DD HH:mm:ss timestamps without an offset.
-function localRss(source: string, host: string, path = '/rss/allArticle.xml') {
-  return rss(source, 'https://' + host + path, host, true);
-}
-
-// Fixed, reviewed publisher endpoints for internal headline monitoring. No customer
-// URL input, article requests, sitemap traversal, broadcast streams or print editions.
-const feeds: Feed[] = [
-  rss('동아일보', 'https://rss.donga.com/total.xml', 'www.donga.com'),
-  rss('서울신문', 'https://www.seoul.co.kr/xml/rss/rss_top.xml'),
-  rss('세계일보', 'https://www.segye.com/Articles/RSSList/segye_recent.xml'),
-  sitemap('중앙일보', 'https://www.joongang.co.kr/sitemap/latest-articles'),
-  sitemap('경향신문', 'https://www.khan.co.kr/sitemap/latest-articles.xml'),
-  sitemap('조선일보', 'https://www.chosun.com/arc/outboundfeeds/news-sitemap/?outputType=xml'),
-  rss('뉴시스', 'https://www.newsis.com/RSS/sokbo.xml'),
-  rss('한국경제', 'https://www.hankyung.com/feed/economy'),
-  rss('매일경제', 'https://www.mk.co.kr/rss/50400012/'),
-  rss('아주경제', 'https://rss.ajunews.com/sokbo.xml', 'www.ajunews.com'),
-  rss('SBS', 'https://news.sbs.co.kr/news/SectionRssFeed.do?sectionId=03&plink=RSSREADER'),
-  sitemap('KBS', 'https://news.kbs.co.kr/sitemap/recentNewsList.xml'),
-  localRss('프레시안', 'www.pressian.com', '/api/v3/site/rss/news'),
-  localRss('미디어오늘', 'www.mediatoday.co.kr'),
-  localRss('국제뉴스', 'www.gukjenews.com'),
-
-  localRss('경기신문', 'www.kgnews.co.kr', '/data/rss/news.xml'),
-  localRss('중부일보', 'www.joongboo.com'),
-  localRss('경기도민일보', 'www.kgdm.co.kr'),
-  localRss('경기타임스', 'www.ggtimes.co.kr'),
-  localRss('경기종합신문', 'www.gyunggijh.co.kr'),
-  localRss('용인시민신문', 'www.yongin21.co.kr'),
-  localRss('파주타임스', 'www.pajutimes.com'),
-  localRss('인천일보', 'www.incheonilbo.com'),
-  localRss('인천투데이', 'www.incheontoday.com'),
-  localRss('인천in', 'www.incheonin.com'),
-  localRss('강원도민일보', 'www.kado.net'),
-  localRss('충청일보', 'www.ccdailynews.com'),
-  localRss('충청투데이', 'www.cctoday.co.kr'),
-  localRss('충북일보', 'www.inews365.com', '/data/rss/news.xml'),
-  localRss('대전일보', 'www.daejonilbo.com'),
-  localRss('중부매일', 'www.jbnews.com'),
-  localRss('금강일보', 'www.ggilbo.com'),
-  localRss('세종의소리', 'www.sjsori.com'),
-  rss('전북일보', 'https://www.jjan.kr/news/rssAll'),
-  localRss('전민일보', 'www.jeonmin.co.kr'),
-  localRss('남도일보', 'www.namdonews.com'),
-  localRss('광주in', 'www.gwangjuin.com'),
-  localRss('경북일보', 'www.kyongbuk.co.kr'),
-  localRss('대구신문', 'www.idaegu.co.kr'),
-  localRss('경남도민일보', 'www.idomin.com'),
-  localRss('뉴스경남', 'www.newsgn.com'),
-  localRss('울산신문', 'www.ulsanpress.net'),
-  localRss('제주일보', 'www.jejunews.com'),
-  localRss('제주의소리', 'www.jejusori.net'),
-];
+import { domesticPublishers as feeds, type Feed } from './domestic-publishers';
 
 export const domesticFeedCount = feeds.length;
 const maxAge = 72 * 60 * 60 * 1000;
@@ -155,7 +86,10 @@ async function readFeed(feed: Feed): Promise<Result> {
     } finally {
       await reader.cancel().catch(() => {});
     }
-  } catch {
+  } catch (err) {
+    if (err instanceof TypeError && (err as NodeJS.ErrnoException).code==='ERR_ENCODING_INVALID_ENCODED_DATA') {
+      return unavailable('invalid_feed');
+    }
     return unavailable(signal.aborted ? 'timeout' : 'error');
   }
 }
@@ -168,17 +102,26 @@ export async function collectDomesticRss() {
   if (!kr) throw Error('국내 매체 설정을 확인하세요.');
   const blocked = new Set(kr.feeds.filter(row => row.enabled === false).flatMap(row => [row.url,row.sitemapUrl]));
   const results: Result[] = [];
+  const checked: string[] = [];
   let index = 0;
   async function worker() {
     while (index < feeds.length) {
       const n = index++;
       const feed = feeds[n];
       results[n] = blocked.has(feed.url) ? unavailable('disabled') : await readFeed(feed);
+      checked[n] = new Date().toISOString();
     }
   }
   await Promise.all(Array.from({length: 6}, worker));
+  // Retry isolated connection failures once. Skip a second wave in a wider outage.
+  const retry = results.flatMap(({status},n) => status==='timeout'||status==='error' ? [n] : []);
+  if (retry.length<=6) await Promise.all(retry.map(async n=>{
+    results[n]=await readFeed(feeds[n]);
+    checked[n]=new Date().toISOString();
+  }));
   return {
     items: results.flatMap(result => result.items),
-    feeds: feeds.map(({source},n) => ({source, country:'KR', status:results[n].status, count:results[n].items.length})),
+    feeds: feeds.map(({source},n) => ({source, country:'KR', status:results[n].status, count:results[n].items.length,
+      checkedAt:checked[n], newestAt:results[n].items[0]?.publicationDatetime??null})),
   };
 }

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { domesticPublishers, publisherFor, regions } from '@/lib/domestic-publishers';
 import { MonitorScope } from './monitor-scope';
 import { domesticPresets, isDomesticInput } from '@/lib/domestic-profile';
 import { editions, editionWindow, type Edition } from '@/lib/domestic-desk';
@@ -58,16 +59,20 @@ function Results({watch,local,busy,decide,openDesk,demo=false}:{
   const [limit,setLimit]=useState(12);
   const scan=watch.scan;
   const domestic=isDomesticInput(watch.input);
+  const [region,setRegion]=useState('');
+  const outletRegion=(r:Screened)=>publisherFor(r.article.source)?.region||'미분류';
+  const activeRegions=[...regions,'미분류'].filter(place=>watch.rows.some(r=>outletRegion(r)===place));
+  const scoped=domestic&&region?watch.rows.filter(r=>outletRegion(r)===region):watch.rows;
   const [edition,setEdition]=useState<Edition>('전체');
   const [day,setDay]=useState(()=>{
     const times=watch.rows.filter(r=>r.match.kind!=='exclude').map(r=>Date.parse(r.article.publicationDatetime)).filter(Number.isFinite);
     return times.length?kst(Math.max(...times)+6*3600000).slice(0,10):today();
   });
   const inEdition=(ed:Edition)=>{
-    if(!domestic||ed==='전체')return watch.rows;
+    if(!domestic||ed==='전체')return scoped;
     const period=editionWindow(ed,day);
     if(!period)return [];
-    return watch.rows.filter(r=>{
+    return scoped.filter(r=>{
       const at=Date.parse(r.article.publicationDatetime);
       return at>=period.start && at<period.end;
     });
@@ -98,13 +103,22 @@ function Results({watch,local,busy,decide,openDesk,demo=false}:{
           <strong>{demo?'가상 기사':local?'파일 분석':'최근 성공'} · {date(scan.at)} KST</strong>
           <span>{scan.input}건 중 검토 대상 {scan.matched}건 · 자동 제외 {scan.excluded}건</span>
         </div>
+        {domestic && scan.feeds.length>0 && <a className="pm-outlets" href="/monitor/sources/" target="_blank" rel="noopener noreferrer">국내 매체 대조 ↗</a>}
         {!!scan.feeds.length && <details><summary>{domestic?'국내 매체':'피드'} {scan.feeds.filter(f=>f.status==='ok').length}/{scan.feeds.length}개 수집</summary>
-          <ul>{scan.feeds.map(f=><li key={f.source}>{f.country} · {f.source} ({f.status==='ok'?f.count+'건':f.status})</li>)}</ul>
+          <ul>{scan.feeds.map(f=><li key={f.source}>{domestic?publisherFor(f.source)?.region||'국내':f.country} · {f.source} ({f.status==='ok'?f.count+'건':f.status})</li>)}</ul>
         </details>}
       </div>
       {(watch.trimmed || scan.partial) && <p className="fm-warn">
         {scan.partial && '일부 자료만 분석했습니다. '}{watch.trimmed && '기한 또는 보관 한도를 넘긴 기사가 있습니다.'}
       </p>}
+      {domestic && !demo && <div className="fm-line pm-region">
+        <label>매체 취재권역
+          <select value={region} onChange={e=>{setRegion(e.target.value);setQueue('검토 대기');setLimit(12);}}>
+            <option value="">모든 권역</option>{activeRegions.map(r=><option key={r} value={r}>{r}</option>)}
+          </select>
+        </label>
+        <span>보관 중인 기사에만 적용합니다. 전국 매체의 지역 보도는 모든 권역에서 확인하세요.</span>
+      </div>}
       {alerts.length>0 && <div className="pm-alert-strip" role="status">
         <strong>주의 {alerts.length}건</strong> <span>주의 표현이 있거나 담당자가 긴급으로 지정한 보도가 있습니다.</span>
         <button onClick={()=>{setQueue('주의');setLimit(12);}}>주의 기사 보기</button>
@@ -154,7 +168,7 @@ function Results({watch,local,busy,decide,openDesk,demo=false}:{
           return <article className="pm-row" key={a.url+'-'+r.decisions.length}>
             <div className="fm-line"><b>{last==='reset'?categories[m.kind]:choices[last]}</b>
               {isAlert(r)&&<strong className="pm-alert">주의 {m.urgent}</strong>}
-              <span>{a.sourceCountry||'소재국 미확인'} · {a.source} · {languageNames[a.language]||a.language||'언어 미확인'}</span>
+              <span>{domestic?publisherFor(a.source)?.region||'국내':a.sourceCountry||'소재국 미확인'} · {a.source} · {languageNames[a.language]||a.language||'언어 미확인'}</span>
               <span>{a.publicationDatetime ? date(a.publicationDatetime)+' KST':'발행 시각 미확인'}</span>
             </div>
             <h3>{demo?<bdi>{a.title}</bdi>:<a href={a.url} target="_blank" rel="noopener noreferrer"><bdi>{a.title}</bdi> ↗</a>}</h3>
@@ -300,7 +314,7 @@ function Panel({open,domestic,demo=false}:{open:(draft:Draft)=>void;domestic:boo
           <div className="pm-form">
             <label>프로필 이름<input required maxLength={80} value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/></label>
             <label>자료 출처<select value={source} onChange={e=>setSource(e.target.value)}>
-              {portal.rss&&<option value={feed}>{domestic?'국내 웹 기사':'해외 RSS 15개'} · 내부 시험</option>}
+              {portal.rss&&<option value={feed}>{domestic?'국내 웹 기사 '+domesticPublishers.length+'개 매체':'해외 RSS 15개'} · 내부 시험</option>}
               <option value="file">뉴스 JSON · 한 번 분석</option>
               <option value={domestic?'kr-news':'news'}>{domestic?'국내 ':''}기사 DB · 최근 24시간 최대 200건</option>
             </select></label>

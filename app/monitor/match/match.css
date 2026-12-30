@@ -50,3 +50,7 @@
 .pm-alert-strip {display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 12px 0; background: #ffeedb; padding: 9px 15px; border-radius: 12px; color: #7e371e}
 .pm-alert-strip span {font-size: 13px; flex: 1 1 260px}
 .pm-alert-strip button {font-size: 13px}
+.pm .pm-summary a.pm-outlets {color:#b6f2e3;flex-shrink:0;font-weight:600}
+.pm-summary details ul {max-height:290px;overflow:auto}
+.pm .pm-region {gap:12px;margin:8px 0 15px}
+.pm .pm-region label {min-width:150px}
