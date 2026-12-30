@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { briefCommand, briefEntries, issueKey, issueRows, type Board, type Brief, type BriefWatch, type Edit, type Suggestion } from '@/lib/press-briefing';
 import { defaultSchedule, issueFor, latestPrepared, nextIssue, type Issue, type Schedule } from '@/lib/press-schedule';
 import { kst } from '@/lib/foreign-monitor';
-import type { Watch } from '@/lib/press-match';
+import { semanticInput, type Watch } from '@/lib/press-match';
 import { pressInsights } from '@/lib/press-insights';
 import { PressSummary } from './press-summary';
 import { outline } from '@/lib/press-overview';
@@ -132,7 +132,7 @@ export function PressBriefings({watch,demo,local,send,pending}:Props) {
   const digest=editor?outline(b):undefined;
   const overview=b?.overview??digest?.overview??'';
   const fillable=b?.edits.filter((e,i)=>e.include&&!e.summary.trim()&&b.suggestions?.[i]?.summary).length??0;
-  const missing=b?.edits.some((e,i)=>!e.summary.trim()&&!b.suggestions?.[i]?.summary);
+  const missing=b?.edits.some((e,i)=>semanticInput(b.rows[i].article)&&!e.summary.trim()&&!b.suggestions?.[i]?.summary);
   const save=(op:'save'|'approve')=>b&&run({op,overview,edits:b.edits,reviewer:b.reviewer,basis:b.basis,rights},
     op==='approve'?'승인했습니다. 아래에서 문서를 확인하세요.':'초안을 저장했습니다.');
   const content=b&&editing;
@@ -211,7 +211,7 @@ export function PressBriefings({watch,demo,local,send,pending}:Props) {
                       <label className="fm-check"><input type="checkbox" checked={v.urgent} disabled={!v.include} onChange={e=>edit(i,{urgent:e.target.checked})}/>긴급</label>
                     </div>
                     <strong>{demo?r.article.title:<a href={r.article.url} target="_blank" rel="noreferrer">{r.article.title}</a>}</strong>
-                    {v.include&&<PressSummary suggestion={b.suggestions?.[i]} current={v.summary} available={board.summaryAvailable}
+                    {v.include&&semanticInput(r.article)&&<PressSummary suggestion={b.suggestions?.[i]} current={v.summary} available={board.summaryAvailable}
                       running={board.generating} apply={summary=>edit(i,{summary})}
                       generate={text=>suggestions({index:i,text,permitted:true})}/>}
                     {v.include&&<label>검수 요약 {i+1}<textarea rows={2} maxLength={800} value={v.summary} placeholder="원문에서 확인한 사실을 한국어로 작성하세요." onChange={e=>edit(i,{summary:e.target.value})}/></label>}

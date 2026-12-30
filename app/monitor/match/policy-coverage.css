@@ -1,0 +1,30 @@
+.fm .pc-panel {margin-block: 14px; padding: clamp(12px,2vw,19px); border: 1px solid var(--line); border-radius: 14px; background: white; font-size: 14px; font-variant-numeric: tabular-nums}
+.pc-head, .pc-actions, .pc-counts {display: flex; align-items: center; gap: 7px; flex-wrap: wrap}
+.pc-head {justify-content: space-between; margin-bottom: 10px}
+.pc-head h3 {margin: 0; font-size: 18px}
+.pc-head small {margin-left: 5px; color: #7d4d03; font-size: 12px}
+.fm .pc-panel button {min-height: 34px; font-size: 13px; padding: 6px 10px}
+.fm .pc-panel .pc-note, .pc-method, .pc-evidence, .pc-breakdown {font-size: 13px; color: var(--muted)}
+.fm .pc-panel p {margin: 6px 0}
+.pc-counts {gap: 6px 18px; padding: 9px 13px; margin-top: 13px; background: #eaf5f1; color: #075a51; border-radius: 9px}
+.pc-country {border-top: 1px solid var(--line)}
+.fm .pc-country > summary {display: grid; grid-template-columns: minmax(100px,1fr) 1.2fr .9fr 1.3fr; gap: 8px; align-items: center; padding: 11px 3px; margin: 0; list-style: none}
+.pc-country > summary::-webkit-details-marker {display: none}
+.pc-country > summary span {font-weight: 400}
+.pc-country > summary strong {color: var(--teal)}
+.pc-country > summary strong::before {content: '▸'; display: inline-block; margin-right: 6px}
+.pc-country[open] > summary strong::before {transform: rotate(90deg)}
+.pc-breakdown {background: var(--shade); padding: 8px 11px 3px; border-radius: 8px}
+.pc-story {padding: 11px; margin-bottom: 7px; border-left: 3px solid #d6e8e4}
+.pc-evidence {padding-top: 9px}
+.pc-evidence + .pc-evidence {margin-top: 12px; border-top: 1px dashed var(--line)}
+.pc-evidence b {color: var(--navy)}
+.pc-evidence .pc-actions {margin-top: 6px}
+.pc-panel .pc-headline {font-size: 15px; color: var(--navy); font-weight: 650; margin: 3px 0; word-break: normal; overflow-wrap: anywhere}
+.pc-method {padding-top: 10px; border-top: 1px solid var(--line)}
+@media (max-width: 720px) {
+  .fm .pc-country > summary {grid-template-columns: 1fr 1.2fr; gap: 4px 8px; font-size: 13px}
+  .pc-country > summary span:nth-child(3) {padding-left: 16px}
+  .fm .pc-panel button {padding-inline: 8px}
+  .pc-actions button {flex: 1 1 auto}
+}

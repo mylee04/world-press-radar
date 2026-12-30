@@ -1,0 +1,32 @@
+.fm .ri {margin: 14px 0; background: white; border: 1px solid var(--line); border-radius: 14px; padding: clamp(12px,2vw,20px); color: var(--navy)}
+.ri .ri-head,.ri .ri-meta,.ri .ri-buttons,.ri .ri-bands,.ri .ri-facts {display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px}
+.ri .ri-head {justify-content: space-between; margin-bottom: 12px}
+.ri .ri-head h3 {font-size: 18px; margin: 0}
+.ri h4 {font-size: 16px; margin: 0 0 8px}
+.fm .ri button {font-size: 13px; padding: 6px 10px; min-height: 35px}
+.ri .ri-metrics {display: grid; grid-template-columns: repeat(4,1fr); gap: 12px; border-radius: 10px; background: var(--shade); padding: 14px; font-size: 13px; color: var(--muted)}
+.ri .ri-metrics strong {display: block; margin: 3px 0; font-size: clamp(17px,2vw,22px); color: var(--navy); font-variant-numeric: tabular-nums}
+.ri .ri-metrics div:first-child strong {color: var(--teal)}
+.fm .ri p,.ri .ri-meta,.ri .ri-facts,.ri .ri-bands,.ri .ri-record small {color: var(--muted); font-size: 13px; margin: 6px 0}
+.ri .ri-facts b,.ri .ri-bands b,.ri .ri-meta strong {color: var(--navy)}
+.ri .ri-bands span {background: var(--shade); padding: 3px 7px; border-radius: 6px}
+.ri details {margin-top: 10px}
+.ri summary {font-size: 14px; color: var(--teal)}
+.ri .ri-compare section {margin-top: 14px; border-left: 3px solid var(--line); padding-inline-start: 12px}
+.ri .ri-record {display: grid; grid-template-columns: minmax(0,1fr) minmax(205px,36%); gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px}
+.ri .ri-record small {display: block; margin: 2px 0 0}
+.ri .ri-pickups {border-top: 1px solid var(--line); margin-top: 14px; padding-top: 14px}
+.ri .ri-buttons {gap: 6px}
+.ri .ri-group {border-top: 1px solid var(--line); padding: 10px 0}
+.ri .ri-item {display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 8px; font-size: 15px}
+.ri .ri-meta {margin: 0 0 6px; gap: 4px 8px}
+.ri .ri-record em,.ri .ri-meta em {font-style: normal; font-size: 12px; font-weight: 650; padding: 2px 7px; border-radius: 5px; color: var(--teal); background: #e3f2ee; margin-right: 4px}
+.ri .ri-meta .ri-candidate {background: #fff1da; color: #894219}
+.ri .ri-meta .ri-rejected {background: var(--shade); color: var(--muted)}
+.ri .ri-group details {margin: 4px 0 0; padding-inline-start: 14px; border-left: 2px solid var(--line)}
+.ri .ri-group details .ri-item {padding: 8px 0}
+@media(max-width: 720px) {
+ .ri .ri-metrics {grid-template-columns: repeat(2,1fr); padding: 12px}
+ .ri .ri-record,.ri .ri-item {grid-template-columns: minmax(0,1fr); gap: 4px}
+ .ri .ri-item .ri-buttons button {flex: 1}
+}

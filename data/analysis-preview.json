@@ -1,0 +1,692 @@
+{
+  "studies": [
+    {
+      "id": "demo-0",
+      "kind": "policy",
+      "name": "수도권 대중교통 정기권 확대",
+      "agency": "",
+      "message": "수도권 버스와 지하철을 이용하는 시민의 부담을 줄이기 위한 교통 정기권 확대 정책",
+      "start": 1798502400000,
+      "end": 1798588800000,
+      "aliases": [
+        "대중교통 정기권",
+        "transit pass",
+        "交通定期券",
+        "交通月票"
+      ],
+      "profiles": [
+        "demo0",
+        "demo1"
+      ],
+      "created": 1798596000000,
+      "revision": 1,
+      "scans": {
+        "demo0": 1798596000000,
+        "demo1": 1798596000000
+      },
+      "hits": [
+        {
+          "row": {
+            "article": {
+              "title": "수도권 대중교통 정기권 확대, 광역버스도 이용 가능",
+              "url": "https://example.org/brief/1",
+              "language": "ko",
+              "sourceCountry": "KR",
+              "country": "KR",
+              "source": "예시 생활뉴스",
+              "snippet": "",
+              "publicationDatetime": "2026-12-29T00:35:00.000Z"
+            },
+            "match": {
+              "kind": "review",
+              "tone": "판정 유보",
+              "against": "",
+              "topic": "",
+              "hit": "",
+              "urgent": "",
+              "learned": "",
+              "similarity": null
+            },
+            "model": "paraphrase-multilingual-MiniLM-L12-v2-q8@2c4055b1",
+            "at": "2026-12-30T02:00:00.000Z",
+            "rule": "kr-2",
+            "decisions": []
+          },
+          "profile": "국내 정책 보도",
+          "profileId": "demo0",
+          "score": 0.8852809555394716,
+          "terms": [
+            "수도권 대중교통 정기권 확대",
+            "대중교통 정기권"
+          ],
+          "relevant": "confirmed",
+          "reviewer": "예시 담당자",
+          "reviewedAt": 1798596000000
+        },
+        {
+          "row": {
+            "article": {
+              "title": "수도권 대중교통 정기권 확대, 광역버스도 이용 가능",
+              "url": "https://example.org/brief/0",
+              "language": "ko",
+              "sourceCountry": "KR",
+              "country": "KR",
+              "source": "예시 도시신문",
+              "snippet": "",
+              "publicationDatetime": "2026-12-29T00:20:00.000Z"
+            },
+            "match": {
+              "kind": "review",
+              "tone": "판정 유보",
+              "against": "",
+              "topic": "",
+              "hit": "",
+              "urgent": "",
+              "learned": "",
+              "similarity": null
+            },
+            "model": "paraphrase-multilingual-MiniLM-L12-v2-q8@2c4055b1",
+            "at": "2026-12-30T02:00:00.000Z",
+            "rule": "kr-2",
+            "decisions": []
+          },
+          "profile": "국내 정책 보도",
+          "profileId": "demo0",
+          "score": 0.8852809555394716,
+          "terms": [
+            "수도권 대중교통 정기권 확대",
+            "대중교통 정기권"
+          ],
+          "relevant": "confirmed",
+          "reviewer": "예시 담당자",
+          "reviewedAt": 1798596000000
+        },
+        {
+          "row": {
+            "article": {
+              "title": "대중교통 정기권 확대 예산 놓고 시의회 공방",
+              "url": "https://example.org/brief/2",
+              "language": "ko",
+              "sourceCountry": "KR",
+              "country": "KR",
+              "source": "예시 교통저널",
+              "snippet": "",
+              "publicationDatetime": "2026-12-29T01:11:00.000Z"
+            },
+            "match": {
+              "kind": "review",
+              "tone": "부정 가능성",
+              "against": "",
+              "topic": "",
+              "hit": "",
+              "urgent": "",
+              "learned": "",
+              "similarity": null
+            },
+            "model": "paraphrase-multilingual-MiniLM-L12-v2-q8@2c4055b1",
+            "at": "2026-12-30T02:00:00.000Z",
+            "rule": "kr-2",
+            "decisions": []
+          },
+          "profile": "국내 정책 보도",
+          "profileId": "demo0",
+          "score": 0.7581904760613838,
+          "terms": [
+            "대중교통 정기권"
+          ],
+          "relevant": "candidate"
+        },
+        {
+          "row": {
+            "article": {
+              "title": "韓國首都圈擴大交通月票適用範圍",
+              "url": "https://example.org/brief/7",
+              "language": "zh",
+              "sourceCountry": "TW",
+              "country": "KR",
+              "source": "예시 아시아",
+              "snippet": "",
+              "publicationDatetime": "2026-12-29T07:45:00.000Z"
+            },
+            "match": {
+              "kind": "review",
+              "tone": "판정 유보",
+              "against": "",
+              "topic": "",
+              "hit": "",
+              "urgent": "",
+              "learned": "",
+              "similarity": null
+            },
+            "model": "paraphrase-multilingual-MiniLM-L12-v2-q8@2c4055b1",
+            "at": "2026-12-30T02:00:00.000Z",
+            "rule": "press-2",
+            "decisions": []
+          },
+          "profile": "해외 정책 보도",
+          "profileId": "demo1",
+          "score": 0.7039902913556487,
+          "terms": [
+            "交通月票"
+          ],
+          "relevant": "candidate"
+        },
+        {
+          "row": {
+            "article": {
+              "title": "韓国の首都圏で公共交通定期券を拡大、広域バスも対象",
+              "url": "https://example.org/brief/3",
+              "language": "ja",
+              "sourceCountry": "JP",
+              "country": "KR",
+              "source": "예시 도쿄통신",
+              "snippet": "",
+              "publicationDatetime": "2026-12-29T01:50:00.000Z"
+            },
+            "match": {
+              "kind": "review",
+              "tone": "판정 유보",
+              "against": "",
+              "topic": "",
+              "hit": "",
+              "urgent": "",
+              "learned": "",
+              "similarity": null
+            },
+            "model": "paraphrase-multilingual-MiniLM-L12-v2-q8@2c4055b1",
+            "at": "2026-12-30T02:00:00.000Z",
+            "rule": "press-2",
+            "decisions": []
+          },
+          "profile": "해외 정책 보도",
+          "profileId": "demo1",
+          "score": 0.6969162866311868,
+          "terms": [
+            "交通定期券"
+          ],
+          "relevant": "confirmed",
+          "reviewer": "예시 담당자",
+          "reviewedAt": 1798596000000
+        },
+        {
+          "row": {
+            "article": {
+              "title": "Seoul transit pass expansion draws questions over funding",
+              "url": "https://example.org/brief/5",
+              "language": "en",
+              "sourceCountry": "GB",
+              "country": "KR",
+              "source": "예시 리포트",
+              "snippet": "",
+              "publicationDatetime": "2026-12-29T04:37:00.000Z"
+            },
+            "match": {
+              "kind": "review",
+              "tone": "판정 유보",
+              "against": "",
+              "topic": "",
+              "hit": "",
+              "urgent": "",
+              "learned": "",
+              "similarity": null
+            },
+            "model": "paraphrase-multilingual-MiniLM-L12-v2-q8@2c4055b1",
+            "at": "2026-12-30T02:00:00.000Z",
+            "rule": "press-2",
+            "decisions": []
+          },
+          "profile": "해외 정책 보도",
+          "profileId": "demo1",
+          "score": 0.5139403524559586,
+          "terms": [
+            "transit pass"
+          ],
+          "relevant": "candidate"
+        },
+        {
+          "row": {
+            "article": {
+              "title": "South Korea expands its transit pass to more bus routes around Seoul",
+              "url": "https://example.org/brief/4",
+              "language": "en",
+              "sourceCountry": "US",
+              "country": "KR",
+              "source": "예시 메트로",
+              "snippet": "",
+              "publicationDatetime": "2026-12-29T03:10:00.000Z"
+            },
+            "match": {
+              "kind": "review",
+              "tone": "판정 유보",
+              "against": "",
+              "topic": "",
+              "hit": "",
+              "urgent": "",
+              "learned": "",
+              "similarity": null
+            },
+            "model": "paraphrase-multilingual-MiniLM-L12-v2-q8@2c4055b1",
+            "at": "2026-12-30T02:00:00.000Z",
+            "rule": "press-2",
+            "decisions": []
+          },
+          "profile": "해외 정책 보도",
+          "profileId": "demo1",
+          "score": 0.44422797037672784,
+          "terms": [
+            "transit pass"
+          ],
+          "relevant": "confirmed",
+          "reviewer": "예시 담당자",
+          "reviewedAt": 1798596000000
+        },
+        {
+          "row": {
+            "article": {
+              "title": "Seattle students get a new transit pass for spring",
+              "url": "https://example.org/brief/6",
+              "language": "en",
+              "sourceCountry": "US",
+              "country": "KR",
+              "source": "예시 트래블",
+              "snippet": "",
+              "publicationDatetime": "2026-12-29T06:37:00.000Z"
+            },
+            "match": {
+              "kind": "review",
+              "tone": "판정 유보",
+              "against": "",
+              "topic": "",
+              "hit": "",
+              "urgent": "",
+              "learned": "",
+              "similarity": null
+            },
+            "model": "paraphrase-multilingual-MiniLM-L12-v2-q8@2c4055b1",
+            "at": "2026-12-30T02:00:00.000Z",
+            "rule": "press-2",
+            "decisions": []
+          },
+          "profile": "해외 정책 보도",
+          "profileId": "demo1",
+          "score": 0.3639785613633959,
+          "terms": [
+            "transit pass"
+          ],
+          "relevant": "rejected",
+          "reviewer": "예시 담당자",
+          "reviewedAt": 1798596000000
+        }
+      ],
+      "model": "paraphrase-multilingual-MiniLM-L12-v2-q8@2c4055b1"
+    },
+    {
+      "id": "demo-1",
+      "kind": "release",
+      "name": "한빛시, 야간 도서관 4곳 운영",
+      "agency": "한빛시",
+      "message": "한빛시는 직장인을 위해 도서관 네 곳을 밤 10시까지 개방한다.",
+      "start": 1798502400000,
+      "end": 1798588800000,
+      "aliases": [
+        "야간 도서관",
+        "한빛시 도서관"
+      ],
+      "profiles": [
+        "demo0",
+        "demo1"
+      ],
+      "created": 1798596000000,
+      "revision": 1,
+      "scans": {
+        "demo0": 1798596000000,
+        "demo1": 1798596000000
+      },
+      "hits": [
+        {
+          "row": {
+            "article": {
+              "title": "타 지역에서도 야간 도서관 이용 증가",
+              "url": "https://example.org/brief/12",
+              "language": "ko",
+              "sourceCountry": "KR",
+              "country": "KR",
+              "source": "예시 서울뉴스",
+              "snippet": "",
+              "publicationDatetime": "2026-12-29T05:10:00.000Z"
+            },
+            "match": {
+              "kind": "review",
+              "tone": "판정 유보",
+              "against": "",
+              "topic": "",
+              "hit": "",
+              "urgent": "",
+              "learned": "",
+              "similarity": null
+            },
+            "model": "paraphrase-multilingual-MiniLM-L12-v2-q8@2c4055b1",
+            "at": "2026-12-30T02:00:00.000Z",
+            "rule": "kr-2",
+            "decisions": []
+          },
+          "profile": "국내 정책 보도",
+          "profileId": "demo0",
+          "score": 0.8599021405128862,
+          "terms": [
+            "야간 도서관"
+          ],
+          "relevant": "rejected",
+          "reviewer": "예시 담당자",
+          "reviewedAt": 1798596000000
+        },
+        {
+          "row": {
+            "article": {
+              "title": "한빛시 야간 도서관 운영 확대, 직장인 이용 편해져",
+              "url": "https://example.org/brief/10",
+              "language": "ko",
+              "sourceCountry": "KR",
+              "country": "KR",
+              "source": "예시 일간지",
+              "snippet": "",
+              "publicationDatetime": "2026-12-29T01:42:00.000Z"
+            },
+            "match": {
+              "kind": "review",
+              "tone": "판정 유보",
+              "against": "",
+              "topic": "",
+              "hit": "",
+              "urgent": "",
+              "learned": "",
+              "similarity": null
+            },
+            "model": "paraphrase-multilingual-MiniLM-L12-v2-q8@2c4055b1",
+            "at": "2026-12-30T02:00:00.000Z",
+            "rule": "kr-2",
+            "decisions": []
+          },
+          "profile": "국내 정책 보도",
+          "profileId": "demo0",
+          "score": 0.8378836346341189,
+          "terms": [
+            "야간 도서관"
+          ],
+          "relevant": "confirmed",
+          "reviewer": "예시 담당자",
+          "reviewedAt": 1798596000000
+        },
+        {
+          "row": {
+            "article": {
+              "title": "야간 도서관 시범 운영 첫날 현장 방문",
+              "url": "https://example.org/brief/11",
+              "language": "ko",
+              "sourceCountry": "KR",
+              "country": "KR",
+              "source": "예시 지역신문",
+              "snippet": "",
+              "publicationDatetime": "2026-12-29T03:05:00.000Z"
+            },
+            "match": {
+              "kind": "review",
+              "tone": "판정 유보",
+              "against": "",
+              "topic": "",
+              "hit": "",
+              "urgent": "",
+              "learned": "",
+              "similarity": null
+            },
+            "model": "paraphrase-multilingual-MiniLM-L12-v2-q8@2c4055b1",
+            "at": "2026-12-30T02:00:00.000Z",
+            "rule": "kr-2",
+            "decisions": []
+          },
+          "profile": "국내 정책 보도",
+          "profileId": "demo0",
+          "score": 0.7283373777577711,
+          "terms": [
+            "야간 도서관"
+          ],
+          "relevant": "candidate"
+        },
+        {
+          "row": {
+            "article": {
+              "title": "한빛시 도서관 네 곳 밤 10시까지 문 연다",
+              "url": "https://example.org/brief/9",
+              "language": "ko",
+              "sourceCountry": "KR",
+              "country": "KR",
+              "source": "예시 도시신문",
+              "snippet": "",
+              "publicationDatetime": "2026-12-29T00:28:00.000Z"
+            },
+            "match": {
+              "kind": "review",
+              "tone": "판정 유보",
+              "against": "",
+              "topic": "",
+              "hit": "",
+              "urgent": "",
+              "learned": "",
+              "similarity": null
+            },
+            "model": "paraphrase-multilingual-MiniLM-L12-v2-q8@2c4055b1",
+            "at": "2026-12-30T02:00:00.000Z",
+            "rule": "kr-2",
+            "decisions": []
+          },
+          "profile": "국내 정책 보도",
+          "profileId": "demo0",
+          "score": 0.4304151055649574,
+          "terms": [
+            "한빛시 도서관"
+          ],
+          "relevant": "confirmed",
+          "reviewer": "예시 담당자",
+          "reviewedAt": 1798596000000
+        },
+        {
+          "row": {
+            "article": {
+              "title": "한빛시 도서관 네 곳 밤 10시까지 문 연다",
+              "url": "https://example.org/brief/8",
+              "language": "ko",
+              "sourceCountry": "KR",
+              "country": "KR",
+              "source": "예시 지역신문",
+              "snippet": "",
+              "publicationDatetime": "2026-12-29T00:13:00.000Z"
+            },
+            "match": {
+              "kind": "review",
+              "tone": "판정 유보",
+              "against": "",
+              "topic": "",
+              "hit": "",
+              "urgent": "",
+              "learned": "",
+              "similarity": null
+            },
+            "model": "paraphrase-multilingual-MiniLM-L12-v2-q8@2c4055b1",
+            "at": "2026-12-30T02:00:00.000Z",
+            "rule": "kr-2",
+            "decisions": []
+          },
+          "profile": "국내 정책 보도",
+          "profileId": "demo0",
+          "score": 0.4304151055649574,
+          "terms": [
+            "한빛시 도서관"
+          ],
+          "relevant": "confirmed",
+          "reviewer": "예시 담당자",
+          "reviewedAt": 1798596000000
+        }
+      ],
+      "model": "paraphrase-multilingual-MiniLM-L12-v2-q8@2c4055b1"
+    },
+    {
+      "id": "demo-2",
+      "kind": "release",
+      "name": "새봄시, 생활 자전거 무료 수리소 확대",
+      "agency": "새봄시",
+      "message": "새봄시가 자전거 무료 수리소를 추가 운영한다.",
+      "start": 1798502400000,
+      "end": 1798588800000,
+      "aliases": [
+        "자전거 무료 수리",
+        "자전거 수리소"
+      ],
+      "profiles": [
+        "demo0",
+        "demo1"
+      ],
+      "created": 1798596000000,
+      "revision": 1,
+      "scans": {
+        "demo0": 1798596000000,
+        "demo1": 1798596000000
+      },
+      "hits": [
+        {
+          "row": {
+            "article": {
+              "title": "새봄시 주민 누구나 자전거 무료 수리 가능",
+              "url": "https://example.org/brief/15",
+              "language": "ko",
+              "sourceCountry": "KR",
+              "country": "KR",
+              "source": "예시 생활뉴스",
+              "snippet": "",
+              "publicationDatetime": "2026-12-29T02:34:00.000Z"
+            },
+            "match": {
+              "kind": "review",
+              "tone": "판정 유보",
+              "against": "",
+              "topic": "",
+              "hit": "",
+              "urgent": "",
+              "learned": "",
+              "similarity": null
+            },
+            "model": "paraphrase-multilingual-MiniLM-L12-v2-q8@2c4055b1",
+            "at": "2026-12-30T02:00:00.000Z",
+            "rule": "kr-2",
+            "decisions": []
+          },
+          "profile": "국내 정책 보도",
+          "profileId": "demo0",
+          "score": 0.8271548856171356,
+          "terms": [
+            "자전거 무료 수리"
+          ],
+          "relevant": "candidate"
+        },
+        {
+          "row": {
+            "article": {
+              "title": "새봄시 자전거 무료 수리 서비스 확대",
+              "url": "https://example.org/brief/13",
+              "language": "ko",
+              "sourceCountry": "KR",
+              "country": "KR",
+              "source": "예시 자전거신문",
+              "snippet": "",
+              "publicationDatetime": "2026-12-29T00:35:00.000Z"
+            },
+            "match": {
+              "kind": "review",
+              "tone": "판정 유보",
+              "against": "",
+              "topic": "",
+              "hit": "",
+              "urgent": "",
+              "learned": "",
+              "similarity": null
+            },
+            "model": "paraphrase-multilingual-MiniLM-L12-v2-q8@2c4055b1",
+            "at": "2026-12-30T02:00:00.000Z",
+            "rule": "kr-2",
+            "decisions": []
+          },
+          "profile": "국내 정책 보도",
+          "profileId": "demo0",
+          "score": 0.7570508373014035,
+          "terms": [
+            "자전거 무료 수리"
+          ],
+          "relevant": "confirmed",
+          "reviewer": "예시 담당자",
+          "reviewedAt": 1798596000000
+        },
+        {
+          "row": {
+            "article": {
+              "title": "출퇴근길 자전거 수리소 새봄시 두 곳에 추가",
+              "url": "https://example.org/brief/14",
+              "language": "ko",
+              "sourceCountry": "KR",
+              "country": "KR",
+              "source": "예시 도시신문",
+              "snippet": "",
+              "publicationDatetime": "2026-12-29T01:18:00.000Z"
+            },
+            "match": {
+              "kind": "review",
+              "tone": "판정 유보",
+              "against": "",
+              "topic": "",
+              "hit": "",
+              "urgent": "",
+              "learned": "",
+              "similarity": null
+            },
+            "model": "paraphrase-multilingual-MiniLM-L12-v2-q8@2c4055b1",
+            "at": "2026-12-30T02:00:00.000Z",
+            "rule": "kr-2",
+            "decisions": []
+          },
+          "profile": "국내 정책 보도",
+          "profileId": "demo0",
+          "score": 0.47385456364845113,
+          "terms": [
+            "자전거 수리소"
+          ],
+          "relevant": "confirmed",
+          "reviewer": "예시 담당자",
+          "reviewedAt": 1798596000000
+        }
+      ],
+      "model": "paraphrase-multilingual-MiniLM-L12-v2-q8@2c4055b1"
+    }
+  ],
+  "profiles": [
+    {
+      "id": "demo0",
+      "name": "국내 정책 보도",
+      "input": "kr",
+      "auto": false,
+      "at": "2026-12-30T02:00:00.000Z",
+      "partial": false,
+      "retained": 11,
+      "failed": false
+    },
+    {
+      "id": "demo1",
+      "name": "해외 정책 보도",
+      "input": "rss",
+      "auto": false,
+      "at": "2026-12-30T02:00:00.000Z",
+      "partial": false,
+      "retained": 5,
+      "failed": false
+    }
+  ],
+  "now": 1798596000000,
+  "pending": []
+}

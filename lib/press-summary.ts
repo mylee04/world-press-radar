@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { accessSync, constants } from 'node:fs';
 import { homedir } from 'node:os';
 import { resolve } from 'node:path';
+import { semanticInput } from './press-match';
 import type { Brief, Suggestion } from './press-briefing';
 
 const binary=process.env.WPR_SUMMARY_BIN || resolve(homedir(),'srv/world-press-radar/bin/press-summary');
@@ -42,6 +43,7 @@ export function parseSummaryRequest(b:Brief,q:Record<string,unknown>):SummaryReq
   if(q.index===undefined && q.text===undefined) return {};
   if(typeof q.index!=='number'||!Number.isInteger(q.index)||!b.rows[q.index])
     throw Error('요약할 기사를 확인하세요.');
+  if(!semanticInput(b.rows[q.index].article))throw Error('이 매체는 검색어로만 선별합니다.');
   if(q.text===undefined) return {index:q.index};
   if(q.permitted!==true||typeof q.text!=='string'||q.text.trim().length<30||q.text.length>3000)
     throw Error('이용 권한을 확인한 기사 내용 30~3,000자를 입력하세요.');
@@ -59,7 +61,7 @@ export function startSummary(id:string,b:Brief,request:SummaryRequest,
   const key=jobKey(id,b);
   if(running.has(key)||b.status!=='draft')return false;
   const indexes=request.index===undefined ?
-    b.rows.map((_,i)=>i).filter(i=>!b.edits[i].summary&&!b.suggestions?.[i]?.summary) : [request.index];
+    b.rows.map((_,i)=>i).filter(i=>semanticInput(b.rows[i].article)&&!b.edits[i].summary&&!b.suggestions?.[i]?.summary) : [request.index];
   if(!indexes.length)return false;
   running.add(key);
   const work=async()=>{

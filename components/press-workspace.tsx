@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { domesticPublishers, publisherFor, regions } from '@/lib/domestic-publishers';
 import type { Board } from '@/lib/press-briefing';
 import { PressBriefings } from './press-briefings';
+import { PressLearning } from './press-learning';
 import { PressAlerts } from './press-alerts';
 import { PressTrends } from './press-trends';
 import type { trendView } from '@/lib/press-trends';
@@ -15,7 +16,7 @@ import preview from '@/data/domestic-preview.json';
 import benchmark from '@/data/foreign-seoul-benchmark.json';
 import { isKorea, kst, languageNames, readBatch, terms, today, type Batch } from '@/lib/foreign-monitor';
 import {
-  choices, domesticVersion, evidenceCsv, lastChoice, parseCriteria, screeningVersion, selectedRow,
+  feedbackReason, scoreRows, semanticInput, choices, domesticVersion, evidenceCsv, lastChoice, parseCriteria, screeningVersion, selectedRow,
   type Choice, type Criteria, type Match, type Screened, type Watch,
 } from '@/lib/press-match';
 import { useCustomerAccess } from './customer-access-provider';
@@ -147,6 +148,7 @@ function Results({watch,local,busy,decide,openDesk,demo=false,pendingBrief,trend
         })}
       </section>}
       {domestic && <PressInsights rows={rows.filter(r=>isPending(r)||selectedRow(r))} demo={demo}/>}
+      <PressLearning watch={watch} local={local}/>
       <div className="pm-review">
         <div className="fm-head"><div><h2>{demo?'군포시 선별 체험':local?'파일 선별 결과':'검토 목록'}</h2>
           <p className="fm-dim">{demo?'가상 기사입니다. 검수자에 별칭을 넣고 관련 기사를 선정해 검수실로 보내세요.':local?'현재 탭에서만 유지됩니다. 사본이나 검수 기록을 저장해 두세요.':'자동 제외 중 최대 5건을 표본으로 남깁니다. 제외 탭에서 누락을 확인하세요.'}</p></div>
@@ -168,9 +170,9 @@ function Results({watch,local,busy,decide,openDesk,demo=false,pendingBrief,trend
         </div>}
         <details className="pm-notes"><summary>판정 기준과 피드백 사용법</summary>
           <p>검색어 일치와 간접 후보는 검토 대기를 나눈 목록입니다. 간접 후보는 다른 도시나 기관에 관한 보도일 수도 있습니다.</p>
-          {watch.criteria.context?.length ? <p>기관명이나 검색어가 나오면 우선 검토합니다. 지명·정책 단서만 나온 기사는 확인 필요로 분류합니다. 단서 없이 주제만 비슷한 기사는 추적 사례와 일치할 때만 표시합니다. 유사도는 정렬에 활용하며 논조는 참고용입니다.</p> :
+          {watch.criteria.context?.length ? <p>기관명이나 검색어가 나오면 우선 검토합니다. 지명·정책 단서만 나온 기사는 확인 필요로 분류하며 유사 판정에 따라 관련 후보로 올릴 수 있습니다. 단서 없이 주제만 비슷한 기사는 추적 사례와 일치할 때만 표시합니다. 유사도는 정렬에 활용하며 논조는 참고용입니다.</p> :
           <p>검색어에 맞거나 주제 유사도가 0.56 이상이면 관련 후보, 0.39 이상이면 확인 필요로 표시합니다. 수치는 확률이 아닙니다. 제외 표현과 긴급 신호가 겹친 관련 후보는 한 번 더 검토합니다. 논조는 참고용 추정입니다.</p>}
-          {!local && <p>유사 보도 추적은 해당 기사를 선정하고 유사 보도 줄이기는 제외합니다. 다음 수집부터 이 프로필의 최근 사례 최대 20건과 비교합니다. 판정 취소로 되돌릴 수 있습니다.</p>}
+          {!local && <p>유사 보도 추적은 해당 기사를 선정하고 유사 보도 줄이기는 제외합니다. 다음 수집부터 이 프로필의 추적·줄이기 사례 최대 20건과 일반 판정 최대 40건을 참고합니다. 판정 취소로 되돌릴 수 있습니다.</p>}
           <p>선정은 내부 판단입니다. 발행 시각과 매체, 요약, 이용 권한을 검수실에서 별도로 확인해야 보고서에 포함됩니다.</p>
         </details>
         {!visible.length && <p className="pm-empty">이 분류에 해당하는 기사가 없습니다.</p>}
@@ -189,6 +191,7 @@ function Results({watch,local,busy,decide,openDesk,demo=false,pendingBrief,trend
               {m.hit?<span>검색어 · {m.hit}</span>:m.kind!=='exclude'&&<span>간접 후보 · 대상 확인 필요</span>}
               {m.context&&<span>지역·정책 · {m.context}</span>}
               {m.against&&<span>제외 표현 · {m.against}</span>}
+              {m.feedback&&<span>{feedbackReason(m.feedback)}</span>}
               {m.learned&&<span>{m.learned==='follow'?'추적':'제외'} 사례와 유사</span>}
               {m.topic&&<span>유사도 {m.similarity?.toFixed(2)} · {m.topic}</span>}
               {r.model==='keyword-only'?<span>키워드로만 선별</span>:<span>논조 · {m.tone}</span>}
@@ -267,15 +270,21 @@ function Panel({open,domestic,demo=false}:{open:(draft:Draft)=>void;domestic:boo
       if(!batch.entries.length||batch.entries.length>100) throw Error('파일당 1~100건을 선택하세요.');
       const entries=domestic?batch.entries.filter(e=>isKorea(e.article.sourceCountry)):batch.entries;
       if(!entries.length) throw Error('매체 소재국(sourceCountry)이 KR인 국내 기사가 없습니다. 매체 소재국을 확인해 주세요.');
-      const titles=entries.map(e=>e.article.title);
-      const {matches,model,at}=await request<{matches:Match[];model:string;at:string}>(domestic,'',{action:'screen',criteria,titles});
+      const titles=entries.filter(e=>semanticInput(e.article)).map(e=>e.article.title);
+      const {matches,model,at}=titles.length?await request<{matches:Match[];model:string;at:string}>(domestic,'',{action:'screen',criteria,titles}):
+        {matches:[],model:'keyword-only',at:new Date().toISOString()};
       if(matches.length!==titles.length) throw Error('응답 건수가 다릅니다. 다시 시도해 주세요.');
-      const rows=entries.map(({article},i)=>({article:{...article,snippet:''},decisions:[],match:matches[i],at,model,rule:domestic?domesticVersion:screeningVersion}));
-      const matched=matches.filter(m=>m.kind!=='exclude').length;
+      let cursor=0;
+      const rows=entries.map(({article:original})=>{
+        const article={...original,snippet:''};
+        if(!semanticInput(article))return scoreRows(criteria,[article],new Map(),'keyword-only',[],at)[0];
+        return {article,decisions:[],match:matches[cursor++],at,model,rule:domestic?domesticVersion:screeningVersion};
+      });
+      const matched=rows.filter(r=>r.match.kind!=='exclude').length;
       const incomplete=batch.partial||entries.length!==batch.entries.length;
       setPartial(incomplete);
       setLocal({id:'file-'+at,input:domestic?'kr-news':'news',criteria,rows,auto:false,revision:1,
-        scan:{input:titles.length,matched,excluded:titles.length-matched,feeds:[],at,model,partial:incomplete}});
+        scan:{input:rows.length,matched,excluded:rows.length-matched,feeds:[],at,model,partial:incomplete}});
       setEdit(false);setFile(undefined);
     } catch(err){setError(err instanceof SyntaxError?'JSON 파일 형식을 확인하세요.':(err as Error).message);}
     finally {setWorking(false);}
@@ -369,7 +378,7 @@ function Panel({open,domestic,demo=false}:{open:(draft:Draft)=>void;domestic:boo
             {visibleLabels.map(k=><p key={k}><b>{labels[k]}</b>　{watch.criteria[k]?.join(' / ')||'없음'}</p>)}
             {!local&&<><p>프로필별 최대 7일, 200건 보관 · 같은 접근 토큰을 쓰는 담당자끼리 공유합니다.</p>
               <button disabled={working} onClick={()=>{
-                if(window.confirm('이 프로필과 판정 기록, 보고서 및 전송 예약을 모두 삭제할까요?'))void reload('',{action:'remove',id:watch.id});
+                if(window.confirm('이 프로필과 판정 기록, 보고서, 전송 예약 및 연결된 정책·홍보 분석을 모두 삭제할까요?'))void reload('',{action:'remove',id:watch.id});
               }}>프로필 삭제</button></>}
           </details>
         </div>

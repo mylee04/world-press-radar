@@ -11,10 +11,12 @@ import { briefCommand, captureDue, dueIssue, finishDelivery, prepareDelivery, pr
 import { deliverBrief, deliveryTarget } from './press-delivery';
 import { canSummarize, parseSummaryRequest, startSummary, summarizing, type SummaryRequest } from './press-summary';
 import { pruneTrend, trendView, updateTrend, type TrendWatch } from './press-trends';
+import { acceptable, articleKey, collectStudy, createStudy, decideStudy, pruneStudies, queries, studiesFor,
+  useTitle, type AnalysisBoard, type Study, type StudyWatch } from './press-analysis';
 import { embed } from './press-vectors';
-import { choices, parseCriteria, scoreRows, screeningTexts, type Choice, type Screened, type Watch } from './press-match';
+import { choices, semanticInput, parseCriteria, scoreRows, screeningTexts, type Choice, type Screened, type Watch } from './press-match';
 
-type StoredWatch = BriefWatch & TrendWatch;
+type StoredWatch = BriefWatch & TrendWatch & StudyWatch;
 type Policy = {
   tokenHash:string; roles:Set<'read'|'admin'>; tenant:string|null; maxLimit:number;
   allowedCountries?:string[]; allowedSources?:string[]; allowedLanguages?:string[]; allowedSections?:string[];
@@ -23,6 +25,7 @@ const delay=15*60_000;
 const retention=7*86400000;
 const maxRows=200;
 const watchers=new Map<string,Promise<void>>();
+const analyzing=new Set<string>();
 const folder=()=>resolve(process.env.WPR_STATE_DIR || '.wpr-state','press-monitor');
 function fingerprint(p:Policy) {
   return createHash('sha256').update(JSON.stringify([p.tokenHash,p.tenant,[...p.roles].sort(),
@@ -43,7 +46,7 @@ function load(p:Policy):StoredWatch[] {
   let watches:StoredWatch[];
   try { watches=JSON.parse(readFileSync(path(p),'utf8')); }
   catch(err){if ((err as NodeJS.ErrnoException).code==='ENOENT') return []; throw err;}
-  let pruned=false;
+  let pruned=pruneStudies(watches,Date.now());
   for(const w of watches){
     if(pruneBriefs(w,Date.now())) pruned=true;
     if(pruneTrend(w,Date.now())) pruned=true;
@@ -65,7 +68,7 @@ function view(p:Policy, id:string,scope:string|null){
     rss:rssAllowed(p),
     trends:scope==='kr'?watches.map(w=>trendView(w,Date.now())):undefined,
     list:watches.map(w=>({id:w.id,name:w.criteria.name,auto:w.auto,input:w.input,running:watchers.has(w.id),error:w.error})),
-    watch:selected?{...selected,desk:undefined,trend:undefined,running:watchers.has(selected.id)}:null,
+    watch:selected?{...selected,desk:undefined,trend:undefined,studies:undefined,running:watchers.has(selected.id)}:null,
   };
 }
 let rssCache:{at:number; pending:ReturnType<typeof collectForeignRss>}|undefined;
@@ -128,7 +131,10 @@ async function run(p:Policy,w:Watch) {
     }
     const batch=[...articles.values()];
     message='의미 모델 연결 실패. 기존 결과를 유지합니다.';
-    const {vectors,model}=await embed(screeningTexts(w.criteria,batch,w.rows));
+    const studies=studiesFor(load(p)).filter(s=>s.profiles.includes(w.id));
+    const texts=screeningTexts(w.criteria,batch,w.rows);
+    if(studies.length)texts.push(...studies.flatMap(queries),...batch.filter(a=>semanticInput(a)&&a.title.length<=1000).map(a=>a.title));
+    const {vectors,model}=batch.some(semanticInput)?await embed(texts):{vectors:new Map(),model:'keyword-only'};
     const fresh=scoreRows(w.criteria,batch,vectors,model,w.rows,at);
     const matched=fresh.filter(r=>r.match.kind!=='exclude').length;
     // Re-read after async work to avoid overwriting decisions or restoring removed profiles.
@@ -143,6 +149,15 @@ async function run(p:Policy,w:Watch) {
       feeds:data.feeds,partial:data.partial||batch.length<data.items.length};
     current.lastAttempt=at;
     delete current.error;
+    if(studies.length){
+      const suppressed=new Set(previous.filter(r=>!acceptable(r)).map(articleKey));
+      const permitted=fresh.filter(r=>!suppressed.has(articleKey(r)));
+      for(const s of studiesFor(all)){
+        if(!studies.some(old=>old.id===s.id))continue;
+        collectStudy(s,current,permitted,vectors,Date.now(),Date.parse(at));
+        if(model!=='keyword-only')s.model=model;
+      }
+    }
     updateTrend(current,Date.now(),previous);
     const draft=captureDue(current,Date.parse(at),Date.now());
     save(p,all);
@@ -211,6 +226,62 @@ export function startMonitoring(policies:Policy[]) {
   setInterval(tick,60_000).unref();
 }
 class BadRequest extends Error {}
+
+// Do the initial look-back in the background. Scan results can arrive while embedding is pending.
+async function seedAnalysis(p:Policy,study:Study,watches:StoredWatch[]){
+  analyzing.add(study.id);
+  try {
+    const texts=watches.filter(w=>study.profiles.includes(w.id)).flatMap(w=>
+      w.rows.filter(r=>acceptable(r)&&useTitle(r)&&r.article.title.length<=1000).map(r=>r.article.title));
+    const data=await embed([...queries(study),...texts]).catch(()=>undefined);
+    const all=load(p);
+    const live=studiesFor(all).find(s=>s.id===study.id);
+    if(!live)return;
+    for(const w of all)if(live.profiles.includes(w.id))
+      collectStudy(live,w,w.rows,data?.vectors??new Map(),Date.now());
+    if(data)live.model=data.model;
+    live.fallback=!data;
+    save(p,all);
+  }finally{analyzing.delete(study.id);}
+}
+function analysisRequest(p:Policy,q:Record<string,unknown>,all:StoredWatch[]):AnalysisBoard{
+  const now=Date.now();
+  const watches=all.filter(w=>!['rss','kr'].includes(w.input)||rssAllowed(p));
+  const ids=watches.map(w=>w.id);
+  const readable=()=>studiesFor(watches).filter(s=>s.profiles.every(id=>ids.includes(id)));
+  const existing=readable();
+  if(q.op==='create'){
+    if(existing.length>=12)throw new BadRequest('분석은 최대 12개입니다. 종료한 분석을 먼저 삭제하세요.');
+    let study;
+    try{study=createStudy(q,ids,now,randomUUID());}catch(e){throw new BadRequest((e as Error).message);}
+    const owner=watches.find(w=>w.id===study.profiles[0])!;
+    (owner.studies??=[]).push(study);
+    save(p,all);
+    void seedAnalysis(p,study,watches).catch(()=>console.error('[press-monitor] cannot initialize analysis'));
+  }else if(q.op!=='open'){
+    const study=existing.find(s=>s.id===q.id);
+    if(!study)throw new BadRequest('분석을 다시 선택하세요.');
+    if(q.op==='decide'){
+      try{decideStudy(study,q,now);}catch(e){throw new BadRequest((e as Error).message);}
+      save(p,all);
+    }else if(q.op==='remove'){
+      if(q.revision!==study.revision)throw new BadRequest('다른 검수 내역이 있습니다. 새로고침해 주세요.');
+      const owner=watches.find(w=>w.id===study.profiles[0])!;
+      owner.studies=owner.studies!.filter(s=>s.id!==study.id);
+      save(p,all);
+    }else if(q.op==='scan'){
+      const available=watches.filter(w=>study.profiles.includes(w.id)&&!watchers.has(w.id)&&
+        (!w.lastAttempt||now-Date.parse(w.lastAttempt)>=30000));
+      if(!available.length)throw new BadRequest('이미 조회 중이거나 직전 조회 후 30초가 지나지 않았습니다.');
+      for(const w of available)begin(p,w);
+    }else throw new BadRequest('지원하지 않는 분석 요청입니다.');
+  }
+  const studies=readable();
+  return {now,studies,pending:studies.filter(s=>analyzing.has(s.id)).map(s=>s.id),
+    profiles:watches.map(w=>({id:w.id,name:w.criteria.name,input:w.input,auto:w.auto,
+      at:w.scan?.at,retained:w.rows.length,trimmed:w.trimmed,running:watchers.has(w.id),
+      failed:!!w.error,partial:!!w.scan?.partial}))};
+}
 async function readCommand(req:IncomingMessage){
   if(!/^application\/json(?:;|$)/i.test(req.headers['content-type']||'')) throw new BadRequest('JSON 요청이 필요합니다.');
   const parts:Buffer[]=[];
@@ -229,6 +300,8 @@ async function readCommand(req:IncomingMessage){
 export async function pressRequest(req:IncomingMessage,p:Policy,url:URL) {
   try {
     const scope=url.searchParams.get('scope');
+    if(req.method==='GET' && scope==='analysis')
+      return {status:200,body:analysisRequest(p,{op:'open'},load(p))};
     if(req.method==='GET' && scope==='kr' && url.searchParams.get('coverage')==='1') {
       // Only return observation metadata from this operator's own completed scans.
       const profiles=rssAllowed(p)?load(p).filter(w=>w.input==='kr'):[];
@@ -238,6 +311,10 @@ export async function pressRequest(req:IncomingMessage,p:Policy,url:URL) {
     }
     if(req.method==='GET') return {status:200,body:view(p,url.searchParams.get('id')||'',scope)};
     const q=await readCommand(req);
+    if(q.action==='analysis'||scope==='analysis'){
+      if(q.action!=='analysis'||scope!=='analysis')throw new BadRequest('분석 범위를 확인하세요.');
+      return {status:200,body:analysisRequest(p,q,load(p))};
+    }
     if(q.action==='screen') {
       let criteria;
       try {criteria=parseCriteria(q.criteria);}catch(e){throw new BadRequest((e as Error).message);}
@@ -295,6 +372,7 @@ export async function pressRequest(req:IncomingMessage,p:Policy,url:URL) {
       if(!current) throw new BadRequest('프로필을 다시 선택하세요.');
       if(q.action==='remove'){
         all.splice(all.indexOf(current),1);
+        pruneStudies(all,Date.now());
       }else if(q.action==='auto'){
         current.auto=q.auto===true;
         if(!current.auto && current.desk?.schedule.enabled){
@@ -313,6 +391,9 @@ export async function pressRequest(req:IncomingMessage,p:Policy,url:URL) {
           typeof q.reason!=='string'||q.reason.length>300||row.decisions.length>=20)
           throw new BadRequest('검수자와 판정 내용을 확인하세요. 건당 기록 한도는 20회입니다.');
         row.decisions.push({choice:q.choice as Choice,reviewer:q.reviewer.trim(),reason:q.reason.trim(),at:new Date().toISOString()});
+        if(!acceptable(row))for(const s of studiesFor(all)){
+          s.hits=s.hits.filter(h=>h.profileId!==current!.id || articleKey(h.row)!==articleKey(row));
+        }
         updateTrend(current,Date.now());
       }else throw new BadRequest('지원하지 않는 요청입니다.');
     }
