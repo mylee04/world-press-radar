@@ -35,7 +35,7 @@ export async function embed(texts:string[]):Promise<{vectors:Corpus; model:strin
     data.vectors.forEach((v,j)=>{
       if(!Array.isArray(v)||v.length!==384||!v.every(Number.isFinite)) throw Error('벡터 형식 오류');
       vectors.set(batch[j],v);
-      if(cache.size>=8192) cache.delete(cache.keys().next().value!);
+      if(cache.size>=24576) cache.delete(cache.keys().next().value!);
       cache.set(hash(batch[j]),v);
     });
   }

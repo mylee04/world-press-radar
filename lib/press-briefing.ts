@@ -5,12 +5,21 @@ import { defaultSchedule, issueFor, latestPrepared, parseSchedule, type Issue, t
 export type Edit = {include:boolean; urgent:boolean; summary:string};
 export type Suggestion = {summary:string; model:string; source:'title'|'text'};
 export type Target = {id:string; label:string};
+export type Correction = {
+  requestedAt:number; by:string; reason:string; receivedAt?:number;
+};
+type Attempt = {
+  revision:number; approvedAt:number; reviewer:string; target:string;
+  startedAt:number; resultAt?:number; receivedAt?:number; httpStatus?:number;
+};
 export type Brief = {
   key:string; issue:Issue; version:number; created:number; partial:boolean;
   rows:Screened[]; edits:Edit[]; reviewer:string; basis:string;
   status:'draft'|'approved'|'queued'|'sending'|'sent'|'failed';
   suggestions?:Record<number,Suggestion>; overview?:string;
   approvedAt?:number; target?:Target; dispatchAt?:number;
+  original?:{receivedAt:number; approvedAt:number; reviewer:string; target:Target};
+  deliveries?:Attempt[]; corrections?:Correction[];
   history:{at:number; event:string; by:string}[];
 };
 type Desk = {schedule:Schedule; since:number; revision:number; reports:Brief[]};
@@ -19,11 +28,27 @@ export type Board = Pick<Desk,'schedule'|'revision'> & {
   since?:number;
   generating?:boolean; summaryAvailable?:boolean;
   daily?:{entries:Entry[];overview:string;issue:Issue;partial:boolean;approvedTime:number};
-  cards:Pick<Brief,'key'|'status'>[]; selected?:Brief; target?:Target;
+  cards:(Pick<Brief,'key'|'status'> & {originalReceivedAt?:number})[]; selected?:Brief; target?:Target;
 };
 export const issueKey = (i:Issue) => i.day+' '+i.edition;
 const week=7*86400000;
 const maxItems=50;
+
+// Legacy deliveries predate the structured receipt. Never treat a retry or a
+// correction as the initial delivery once the original has been recorded.
+export function firstReceipt(b:Brief) {
+  if(b.original)return b.original.receivedAt;
+  return b.status==='sent' && !b.corrections?.length ?
+    b.history.find(h=>h.event==='수신 서버 접수' && h.at>=b.created)?.at:undefined;
+}
+
+export function correctionResult(c:Correction,now:number){
+  const elapsed=(c.receivedAt??now)-c.requestedAt;
+  const within=elapsed<=10*60_000;
+  return {elapsed,within:c.receivedAt===undefined?undefined:within,
+    label:c.receivedAt===undefined?(within?'재접수 대기':'10분 경과 · 미접수'):(within?'10분 이내 재접수':'10분 초과 재접수')};
+}
+
 function deskFor(w:BriefWatch) {
   return w.desk ??= {schedule:{...defaultSchedule},since:0,revision:0,reports:[]};
 }
@@ -59,6 +84,7 @@ function capture(w:BriefWatch,issue:Issue,now:number,prior?:Brief) {
   const b:Brief={key,issue,version:prior?.version??0,created:now,
     partial:!!(w.error || w.trimmed || !w.scan || w.scan.partial || Date.parse(w.scan.at)<issue.end ||
       candidates.length>maxItems || issue.start<now-week),
+    original:prior?.original,deliveries:prior?.deliveries,corrections:prior?.corrections,
     rows,edits,status:'draft',reviewer:'',basis:'',history:prior?.history??[]};
   record(b,now,prior?'후보 다시 수집':'초안 생성');
   d.reports=[b,...d.reports.filter(r=>r.key!==key)].sort((a,b)=>b.issue.due-a.issue.due);
@@ -107,7 +133,9 @@ export function briefCommand(w:BriefWatch,q:Record<string,unknown>,now:number,ta
     if(q.op==='settings'){
       const s=parseSchedule(q.schedule);
       if(s.enabled && !w.auto) throw Error('프로필 자동 조회를 먼저 켜세요.');
-      d.schedule=s; d.since=now; d.revision++;
+      if(JSON.stringify(s)!==JSON.stringify(d.schedule)){
+        d.schedule=s; d.since=now; d.revision++;
+      }
     }else{
       const i=issueFor(d.schedule,q.day as string,q.edition as Issue['edition']);
       if(i.end>now || i.end<=now-week) throw Error('초안 준비 시각이 지난 최근 7일의 회차만 만들 수 있습니다.');
@@ -135,17 +163,37 @@ export function briefCommand(w:BriefWatch,q:Record<string,unknown>,now:number,ta
           briefEntries(b);
         }
         record(b,now,q.op==='approve'?'승인':'초안 저장',b.reviewer);
+      }else if(q.op==='correction' && b.status==='sent'){
+        const receivedAt=firstReceipt(b);
+        const reason=field(q.reason,300);
+        const by=field(q.by,50);
+        if(!receivedAt || !b.approvedAt || !b.target || receivedAt>now)
+          throw Error('원본 접수와 수신처 기록을 확인하세요.');
+        if(!reason || !by)throw Error('수정 요청 내용과 접수 담당자를 입력하세요.');
+        b.original??={receivedAt,approvedAt:b.approvedAt,reviewer:b.reviewer,target:b.target};
+        b.corrections=[...(b.corrections??[]),{requestedAt:now,by,reason}];
+        b.status='draft'; b.reviewer='';
+        delete b.approvedAt; delete b.target; delete b.dispatchAt;
+        record(b,now,'수정 요청 접수 · '+b.corrections.length+'차',by);
       }else if(q.op==='revise' && ['approved','queued','failed'].includes(b.status)){
         b.status='draft'; delete b.approvedAt; delete b.target; delete b.dispatchAt;
         record(b,now,'승인 해제 및 수정');
       }else if(q.op==='queue' && (b.status==='approved'||b.status==='failed')){
         if(!b.approvedAt || !target || target.id!==q.targetId || q.confirm!==true || (b.target && b.target.id!==target.id))
           throw Error('등록된 수신처와 발송 동의를 다시 확인하세요.');
+        const revision=b.corrections?.length??0;
+        if(revision){
+          if(!b.original || b.original.target.id!==target.id || q.correction!==revision ||
+             b.corrections!.at(-1)!.receivedAt || b.approvedAt<b.corrections!.at(-1)!.requestedAt)
+            throw Error('원래 수신처와 수정본 승인 정보를 확인하세요.');
+          if(b.deliveries?.some(d=>d.revision===revision && d.approvedAt===b.approvedAt) && q.retryReview!==true)
+            throw Error('이전 수정본 전송 결과와 중복 여부를 다시 확인해 주세요.');
+        }
         briefEntries(b);
         const early=q.early===true;
         b.status='queued'; b.target=target;
-        b.dispatchAt=early?Math.max(b.issue.prepare,b.issue.due-120_000):b.issue.due;
-        record(b,now,early?'마감 2분 전부터 전송 예약':'전송 예약');
+        b.dispatchAt=revision?now:early?Math.max(b.issue.prepare,b.issue.due-120_000):b.issue.due;
+        record(b,now,revision?'수정본 전송 동의 · '+revision+'차':early?'마감 2분 전부터 전송 예약':'전송 예약');
       }else if(q.op==='cancel' && b.status==='queued'){
         b.status='approved'; delete b.target; delete b.dispatchAt;
         record(b,now,'예약 취소');
@@ -158,29 +206,48 @@ export function briefCommand(w:BriefWatch,q:Record<string,unknown>,now:number,ta
   const am=sameDay.find(r=>r.issue.edition==='조간');
   const pm=sameDay.find(r=>r.issue.edition==='석간');
   // A schedule change can create a gap or overlap. Keep those editions separate.
-  const daily=am && pm && am.issue.end===pm.issue.start ? {
+  const daily=am && pm && !am.issue.daily && am.issue.end===pm.issue.start ? {
     entries:[...briefEntries(am),...briefEntries(pm)],
     overview:[am,pm].filter(r=>r.overview).map(r=>r.issue.edition+'\n'+r.overview).join('\n\n'),
     issue:{...pm.issue,start:am.issue.start},partial:am.partial||pm.partial,
     approvedTime:Math.max(am.approvedAt!,pm.approvedAt!),
   }:undefined;
-  return {since:d.since,daily,schedule:d.schedule,revision:d.revision,cards:d.reports.map(({key,status})=>({key,status})),selected,target};
+  return {since:d.since,daily,schedule:d.schedule,revision:d.revision,cards:d.reports.map(({key,status,original})=>
+    ({key,status,...(original?{originalReceivedAt:original.receivedAt}:{})})),selected,target};
 }
 
 // Only reviewed content leaves the desk. A retry of the same approval keeps its idempotency key.
 export function prepareDelivery(w:BriefWatch,b:Brief,now:number) {
   if(!b.approvedAt || !b.target || b.status!=='queued' || (b.dispatchAt??b.issue.due)>now) return;
+  const revision=b.corrections?.length??0;
+  if(revision && (b.original?.target.id!==b.target.id || b.corrections!.at(-1)!.receivedAt)) return;
   const items=briefEntries(b).map(({article,review})=>({
     source:article.source, url:article.url, published:article.publicationDatetime,summary:review.summary,urgent:review.urgent,
   }));
-  const job={target:b.target.id, id:[w.id,b.issue.due,b.approvedAt].join('-'),
-    payload:{issue:b.issue,partial:b.partial,approvedAt:b.approvedAt,...(b.overview?{overview:b.overview}:{}),items}};
+  const id=[w.id,b.issue.due,b.approvedAt].join('-')+(revision?'-r'+revision:'');
+  const job={target:b.target.id,id,
+    payload:{issue:b.issue,partial:b.partial,approvedAt:b.approvedAt,...(b.overview?{overview:b.overview}:{}),
+      ...(revision?{correction:{revision,originalReceivedAt:b.original!.receivedAt}}:{}),items}};
   b.status='sending';
+  b.deliveries=[...(b.deliveries??[]),{revision,approvedAt:b.approvedAt,reviewer:b.reviewer,target:b.target.label,startedAt:now}];
   record(b,now,'전송 시작');
   return job;
 }
-export function finishDelivery(b:Brief,ok:boolean,now:number){
+export function finishDelivery(b:Brief,ok:boolean,now:number,httpStatus?:number){
   if(b.status!=='sending') return;
-  b.status=ok?'sent':'failed';
-  record(b,now,ok?'수신 서버 접수':'전송 결과 미확인');
+  const attempt=b.deliveries?.at(-1);
+  const accepted=ok && (httpStatus===undefined || (httpStatus>=200 && httpStatus<300)) &&
+    now>=(attempt?.startedAt??b.created);
+  if(attempt && !attempt.resultAt){
+    attempt.resultAt=now;
+    if(httpStatus!==undefined)attempt.httpStatus=httpStatus;
+    if(accepted)attempt.receivedAt=now;
+  }
+  if(accepted){
+    const correction=b.corrections?.at(-1);
+    if(correction)correction.receivedAt=now;
+    else if(b.target && b.approvedAt)b.original??={receivedAt:now,approvedAt:b.approvedAt,reviewer:b.reviewer,target:b.target};
+  }
+  b.status=accepted?'sent':'failed';
+  record(b,now,accepted?'수신 서버 접수':'전송 결과 미확인');
 }

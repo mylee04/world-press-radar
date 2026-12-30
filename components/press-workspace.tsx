@@ -11,12 +11,13 @@ import type { trendView } from '@/lib/press-trends';
 import { PressInsights } from './press-insights';
 import { MonitorScope } from './monitor-scope';
 import { domesticPresets, isDomesticInput } from '@/lib/domestic-profile';
+import { agencyCriteria } from '@/lib/agency-presets';
 import { editions, editionWindow, type Edition } from '@/lib/domestic-desk';
 import preview from '@/data/domestic-preview.json';
 import benchmark from '@/data/foreign-seoul-benchmark.json';
 import { isKorea, kst, languageNames, readBatch, terms, today, type Batch } from '@/lib/foreign-monitor';
 import {
-  feedbackReason, scoreRows, semanticInput, choices, domesticVersion, evidenceCsv, lastChoice, parseCriteria, screeningVersion, selectedRow,
+  articleText, feedbackReason, releaseThreshold, scoreRows, semanticInput, choices, domesticVersion, evidenceCsv, lastChoice, parseCriteria, screeningVersion, selectedRow,
   type Choice, type Criteria, type Match, type Screened, type Watch,
 } from '@/lib/press-match';
 import { useCustomerAccess } from './customer-access-provider';
@@ -27,17 +28,20 @@ type Portal = {trends?:ReturnType<typeof trendView>[];rss:boolean; list:{id:stri
 type Form = Record<keyof Criteria,string>;
 type Draft = {batch:Batch; title:string; edition:Edition; day:string};
 type Command = Record<string,unknown>;
-const labels = {keywords:'기관명·검색어',context:'지역·정책 단서',topics:'관심 주제',exclusions:'제외 표현',alerts:'주의 표현'};
+const presets=[agencyCriteria.gunpo,agencyCriteria.chungnam,...domesticPresets.slice(1)];
+const labels = {keywords:'기관명·검색어',context:'지역·정책 단서',topics:'관심 주제',releasePhrases:'보도자료 핵심 문구',anchors:'기관·사업명 단서',ambiguous:'동명이인·약어 등 모호한 표현',exclusions:'제외 표현',alerts:'주의 표현'};
 const categories = {candidate:'관련 후보',review:'확인 필요',exclude:'제외'};
 const queues = ['검토 대기','검색어 일치','간접 후보','주의','부정 추정','선정','제외','전체'] as const;
 const overseas = {...benchmark.profile,name:'서울시 외신'};
 const date = (at:string)=>kst(Date.parse(at));
 function fields(c:Criteria):Form {
   return {name:c.name,context:c.context?.join(', ')||'',keywords:c.keywords.join(', '),topics:c.topics.join('\n'),
+    releasePhrases:c.releasePhrases?.join('\n')||'',anchors:c.anchors?.join(', ')||'',ambiguous:c.ambiguous?.join(', ')||'',
     exclusions:c.exclusions.join(', '),alerts:c.alerts.join(', ')};
 }
 function parseForm(v:Form,domestic:boolean) {
   return parseCriteria({name:v.name,...(domestic?{context:terms(v.context)}:{}),keywords:terms(v.keywords),topics:v.topics.split('\n').map(t=>t.trim()).filter(Boolean),
+    releasePhrases:v.releasePhrases.split('\n').map(t=>t.trim()).filter(Boolean),anchors:terms(v.anchors),ambiguous:terms(v.ambiguous),
     alerts:terms(v.alerts),exclusions:terms(v.exclusions)});
 }
 function isPending(r:Screened) {return lastChoice(r)==='reset' && r.match.kind!=='exclude';}
@@ -101,6 +105,7 @@ function Results({watch,local,busy,decide,openDesk,demo=false,pendingBrief,trend
   const visible=groups[queue].slice().sort((a,b)=>Number(isAlert(b))-Number(isAlert(a)) ||
     Number(!!b.match.hit)-Number(!!a.match.hit) ||
     Number(b.match.kind==='candidate')-Number(a.match.kind==='candidate') ||
+    (b.match.release?.similarity??-1)-(a.match.release?.similarity??-1) ||
     (b.match.similarity??-1)-(a.match.similarity??-1));
   const [needReviewer,setNeedReviewer]=useState(false);
   return <>
@@ -113,11 +118,14 @@ function Results({watch,local,busy,decide,openDesk,demo=false,pendingBrief,trend
         <div className="fm-line">
           <strong>{demo?'가상 기사':local?'파일 분석':'최근 성공'} · {date(scan.at)} KST</strong>
           <span>{scan.input}건 중 검토 대상 {scan.matched}건 · 자동 제외 {scan.excluded}건</span>
+          {scan.fresh!==undefined&&<span>신규 {scan.fresh}건</span>}
         </div>
         {domestic && scan.feeds.length>0 && <a className="pm-outlets" href="/monitor/sources/" target="_blank" rel="noopener noreferrer">국내 매체 대조 ↗</a>}
         {!!scan.feeds.length && <details><summary>{domestic?'국내 매체':'피드'} {scan.feeds.filter(f=>f.status==='ok').length}/{scan.feeds.length}개 수집</summary>
-          <ul>{scan.feeds.map(f=><li key={f.source}>{domestic?publisherFor(f.source)?.region||'국내':f.country} · {f.source} ({f.status==='ok'?f.count+'건':f.status})</li>)}</ul>
+          <ul>{scan.feeds.map(f=><li key={f.source}>{domestic?publisherFor(f.source)?.region||'국내':f.country} · {f.source} ({f.status==='ok'?f.count+'건':f.status})
+            {!!f.overflow&&' · 처리 한도 초과 '+f.overflow+'건'}{f.gap&&' · 직전 수집과 연속성 확인 필요'}</li>)}</ul>
         </details>}
+        {scan.feeds.some(f=>f.overflow||f.gap)&&<p className="fm-warn">누락 가능성이 있습니다. 수집 내역에서 해당 매체를 확인하세요.</p>}
       </div>
       {(watch.trimmed || scan.partial) && <p className="fm-warn">
         {scan.partial && '일부 자료만 분석했습니다. '}{watch.trimmed && '기한 또는 보관 한도를 넘긴 기사가 있습니다.'}
@@ -176,6 +184,7 @@ function Results({watch,local,busy,decide,openDesk,demo=false,pendingBrief,trend
           <p>검색어 일치와 간접 후보는 검토 대기를 나눈 목록입니다. 간접 후보는 다른 도시나 기관에 관한 보도일 수도 있습니다.</p>
           {watch.criteria.context?.length ? <p>기관명이나 검색어가 나오면 우선 검토합니다. 지명·정책 단서만 나온 기사는 확인 필요로 분류하며 유사 판정에 따라 관련 후보로 올릴 수 있습니다. 단서 없이 주제만 비슷한 기사는 추적 사례와 일치할 때만 표시합니다. 유사도는 정렬에 활용하며 논조는 참고용입니다.</p> :
           <p>검색어에 맞거나 주제 유사도가 0.56 이상이면 관련 후보, 0.39 이상이면 확인 필요로 표시합니다. 수치는 확률이 아닙니다. 제외 표현과 긴급 신호가 겹친 관련 후보는 한 번 더 검토합니다. 논조는 참고용 추정입니다.</p>}
+          {!!watch.criteria.releasePhrases?.length&&<p>보도자료 유사도가 {releaseThreshold} 이상이고 검색어나 식별 단서도 있는 기사를 함께 검토합니다. 수치만으로 보도자료가 인용됐다고 판단할 수 없습니다.</p>}
           {!local && <p>유사 보도 추적은 해당 기사를 선정하고 유사 보도 줄이기는 제외합니다. 다음 수집부터 이 프로필의 추적·줄이기 사례 최대 20건과 일반 판정 최대 40건을 참고합니다. 판정 취소로 되돌릴 수 있습니다.</p>}
           <p>선정은 내부 판단입니다. 발행 시각과 매체, 요약, 이용 권한을 검수실에서 별도로 확인해야 보고서에 포함됩니다.</p>
         </details>
@@ -194,6 +203,8 @@ function Results({watch,local,busy,decide,openDesk,demo=false,pendingBrief,trend
             <div className="pm-reasons">
               {m.hit?<span>검색어 · {m.hit}</span>:m.kind!=='exclude'&&<span>간접 후보 · 대상 확인 필요</span>}
               {m.context&&<span>지역·정책 · {m.context}</span>}
+              {m.release&&<span>보도자료 유사도 {m.release.similarity.toFixed(2)} · {m.release.phrase} · 단서 {m.release.anchor}</span>}
+              {m.ambiguous&&<span>모호한 표현 · {m.ambiguous} · {m.anchor||m.context||'추가 단서 없음'}</span>}
               {m.against&&<span>제외 표현 · {m.against}</span>}
               {m.feedback&&<span>{feedbackReason(m.feedback)}</span>}
               {m.learned&&<span>{m.learned==='follow'?'추적':'제외'} 사례와 유사</span>}
@@ -220,13 +231,15 @@ function Results({watch,local,busy,decide,openDesk,demo=false,pendingBrief,trend
 }
 
 function Panel({open,domestic,demo=false}:{open:(draft:Draft)=>void;domestic:boolean;demo?:boolean}) {
-  const sample=domestic?domesticPresets[0]:overseas;
+  const sample=domestic?presets[0]:overseas;
   const feed=domestic?'kr':'rss';
   const visibleLabels=(Object.keys(labels) as (keyof typeof labels)[]).filter(k=>domestic||k!=='context');
   const [portal,setPortal]=useState<Portal>();
   const [working,setWorking]=useState(false);
   const [error,setError]=useState('');
   const [edit,setEdit]=useState(false);
+  const [editing,setEditing]=useState<{id:string;version:number;name:string}>();
+  const [withSnippet,setWithSnippet]=useState(false);
   const [form,setForm]=useState(()=>fields(sample));
   const [source,setSource]=useState('news');
   const [auto,setAuto]=useState(false);
@@ -250,8 +263,12 @@ function Panel({open,domestic,demo=false}:{open:(draft:Draft)=>void;domestic:boo
       const result=await request<Portal>(domestic,id,command);
       if(n!==sequence.current) return;
       setPortal(result);
+      if(!command&&editing&&(result.watch?.id!==editing.id||result.watch.revision!==editing.version)){
+        setEditing(undefined);setEdit(!result.watch);
+        setError('프로필이 변경됐습니다. 최신 기준을 확인한 후 다시 수정하세요.');
+      }
       if(!portal){setEdit(!result.watch);setSource(result.rss?feed:'file');}
-      if(command?.action==='create') setEdit(false);
+      if(command?.action==='create'||command?.action==='criteria') {setEditing(undefined);setEdit(false);}
       if(command?.action==='remove') setEdit(!result.watch);
     } catch(err){if(n===sequence.current) setError((err as Error).message);}
     finally {if(n===sequence.current) setWorking(false);}
@@ -266,6 +283,10 @@ function Panel({open,domestic,demo=false}:{open:(draft:Draft)=>void;domestic:boo
     setError('');
     try {
       const criteria=parseForm(form,domestic);
+      if(editing){
+        await reload(editing.id,{action:'criteria',id:editing.id,version:editing.version,criteria:{...criteria,name:editing.name}});
+        return;
+      }
       if(source!=='file'){await reload('',{action:'create',criteria,input:source,auto});return;}
       if(!file||file.size>5000000) throw Error('5MB 이내의 뉴스 JSON을 선택하세요.');
       setWorking(true);
@@ -274,7 +295,7 @@ function Panel({open,domestic,demo=false}:{open:(draft:Draft)=>void;domestic:boo
       if(!batch.entries.length||batch.entries.length>100) throw Error('파일당 1~100건을 선택하세요.');
       const entries=domestic?batch.entries.filter(e=>isKorea(e.article.sourceCountry)):batch.entries;
       if(!entries.length) throw Error('매체 소재국(sourceCountry)이 KR인 국내 기사가 없습니다. 매체 소재국을 확인해 주세요.');
-      const titles=entries.filter(e=>semanticInput(e.article)).map(e=>e.article.title);
+      const titles=entries.filter(e=>semanticInput(e.article)).map(e=>withSnippet?articleText(e.article):e.article.title);
       const {matches,model,at}=titles.length?await request<{matches:Match[];model:string;at:string}>(domestic,'',{action:'screen',criteria,titles}):
         {matches:[],model:'keyword-only',at:new Date().toISOString()};
       if(matches.length!==titles.length) throw Error('응답 건수가 다릅니다. 다시 시도해 주세요.');
@@ -289,7 +310,7 @@ function Panel({open,domestic,demo=false}:{open:(draft:Draft)=>void;domestic:boo
       setPartial(incomplete);
       setLocal({id:'file-'+at,input:domestic?'kr-news':'news',criteria,rows,auto:false,revision:1,
         scan:{input:rows.length,matched,excluded:rows.length-matched,feeds:[],at,model,partial:incomplete}});
-      setEdit(false);setFile(undefined);
+      setEdit(false);setFile(undefined);setWithSnippet(false);
     } catch(err){setError(err instanceof SyntaxError?'JSON 파일 형식을 확인하세요.':(err as Error).message);}
     finally {setWorking(false);}
   }
@@ -305,9 +326,11 @@ function Panel({open,domestic,demo=false}:{open:(draft:Draft)=>void;domestic:boo
     batch.entries.forEach((entry,i)=>{entry.review.urgent=lastChoice(selected[i])==='priority';});
     open({batch,title:watch.criteria.name,edition,day});
   }
-  function start(c:Criteria) {
+  function start(c:Criteria,current?:Watch) {
     if(!mayChange())return;
-    setForm(fields(c));setSource(portal?.rss?feed:'file');setAuto(false);setEdit(true);setError('');
+    setEditing(current?{id:current.id,version:current.revision,name:c.name}:undefined);
+    setFile(undefined);setWithSnippet(false);
+    setForm(fields(c));setSource(current?.input||(portal?.rss?feed:'file'));setAuto(current?.auto??false);setEdit(true);setError('');
   }
   useEffect(()=>{
     if(!local||demo)return;
@@ -317,7 +340,9 @@ function Panel({open,domestic,demo=false}:{open:(draft:Draft)=>void;domestic:boo
   },[local]);
   if(demo&&local) return <Results watch={local} local demo busy={false} decide={decide} openDesk={openDesk}/>;
   return <>
-    {error && <div role="alert" className="fm-warn">{error} <button onClick={()=>void reload(portal?.watch?.id)}>다시 불러오기</button></div>}
+    {error && <div role="alert" className="fm-warn">{error} <button onClick={()=>{
+      if(!editing||window.confirm('저장된 기준이 변경된 경우 작성 중인 내용을 버리고 최신 기준을 불러올까요?'))void reload(portal?.watch?.id);
+    }}>다시 불러오기</button></div>}
     {!portal && working && <p role="status">프로필을 불러오고 있습니다.</p>}
     {portal && <>
       {!local && !edit && <div className="fm-head pm-switch">
@@ -326,40 +351,44 @@ function Panel({open,domestic,demo=false}:{open:(draft:Draft)=>void;domestic:boo
         </select></label>
         <div className="fm-tools">
           <button disabled={working} onClick={()=>start(sample)}>새 프로필 / 파일 분석</button>
+          {watch&&<button disabled={working||watch.running} onClick={()=>start(watch.criteria,watch)}>선별 기준 수정</button>}
           {watch&&<button disabled={working} onClick={()=>start({...watch.criteria,name:watch.criteria.name+' 복사'})}>조건 복사</button>}
           <button disabled={working} onClick={()=>void reload(watch?.id)}>새로고침</button>
         </div>
       </div>}
       {edit && <form className="pm-panel" onSubmit={e=>{e.preventDefault();void submit();}}>
         <fieldset disabled={working}>
-          <div className="fm-head"><h2>선별 기준 설정</h2>
+          <div className="fm-head"><h2>{editing?'선별 기준 수정':'선별 기준 설정'}</h2>
             <div className="fm-tools">
-              {domestic ? domesticPresets.map(c=><button key={c.name} type="button" onClick={()=>setForm(fields(c))}>{c.name.split(' ')[0]} 예시</button>) :
-              <button type="button" onClick={()=>setForm(fields(sample))}>서울시 예시 적용</button>}
-              <button type="button" onClick={()=>setForm({name:'',context:'',keywords:'',topics:'',exclusions:'',alerts:''})}>모두 지우기</button>
-              {!!portal.watch&&<button type="button" onClick={()=>{setEdit(false);setError('');}}>취소</button>}
+              {(domestic?presets:[sample]).map(c=><button key={c.name} type="button" onClick={()=>setForm(fields({...c,name:editing?.name??c.name}))}>{c.name.split(' ')[0]} 예시</button>)}
+              <button type="button" onClick={()=>setForm(fields({name:editing?.name??'',keywords:[],topics:[],exclusions:[],alerts:[]}))}>모두 지우기</button>
+              {!!portal.watch&&<button type="button" onClick={()=>{setEditing(undefined);setEdit(false);setError('');}}>취소</button>}
             </div>
           </div>
           <div className="pm-form">
-            <label>프로필 이름<input required maxLength={80} value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/></label>
-            <label>자료 출처<select value={source} onChange={e=>setSource(e.target.value)}>
+            <label>프로필 이름<input required disabled={!!editing} maxLength={80} value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/></label>
+            <label>자료 출처<select disabled={!!editing} value={source} onChange={e=>{setFile(undefined);setWithSnippet(false);setSource(e.target.value);}}>
               {portal.rss&&<option value={feed}>{domestic?'국내 웹 기사 '+domesticPublishers.length+'개 매체':'해외 RSS 15개'} · 내부 시험</option>}
               <option value="file">뉴스 JSON · 한 번 분석</option>
               <option value={domestic?'kr-news':'news'}>{domestic?'국내 ':''}기사 DB · 최근 24시간 최대 200건</option>
             </select></label>
-            {visibleLabels.map(k=><label key={k}>{labels[k]} {k==='topics'?'· 한 줄에 한 문장':'· 쉼표로 구분'}
-              <textarea rows={k==='topics'?5:2} value={form[k]} onChange={e=>setForm({...form,[k]:e.target.value})}/>
+            {visibleLabels.map(k=><label key={k}>{labels[k]} {k==='topics'||k==='releasePhrases'?'· 한 줄에 한 문장':'· 쉼표로 구분'}
+              <textarea rows={k==='topics'||k==='releasePhrases'?4:2} value={form[k]} onChange={e=>setForm({...form,[k]:e.target.value})}/>
             </label>)}
           </div>
           {domestic&&<p className="fm-dim">지역·정책 단서를 넣으면 기관명이나 해당 단서가 포함된 기사를 우선 확인합니다. 단서를 비워 두면 주제만 유사한 기사도 검토합니다.</p>}
+          <p className="fm-dim">공개된 보도자료의 핵심 문구를 최대 12개, 문장당 300자 이내로 입력할 수 있습니다. 유사도가 {releaseThreshold} 이상이고 검색어나 단서도 확인되면 검토 대상에 추가합니다. 제외 기준은 유지됩니다.</p>
+          <p className="fm-dim">모호한 표현 안에 포함된 검색어는 단독으로 인정하지 않습니다. 다른 단서가 있으면 검토할 수 있습니다.</p>
           {source==='file'?<>
-            <label>뉴스 API 응답 또는 검수 사본 · 최대 100건<input type="file" required accept=".json,application/json" onChange={e=>setFile(e.target.files?.[0])}/></label>
-            <p className="fm-dim">{domestic&&'매체 소재국이 한국인 기사만 분석합니다. '}분석을 누르면 제목과 선별 기준만 자체 서버로 보냅니다. 파일과 판정은 서버에 저장하지 않습니다. 이전 검수와 승인 상태는 가져오지 않습니다.</p>
+            <label>뉴스 API 응답 또는 검수 사본 · 최대 100건<input type="file" required accept=".json,application/json" onChange={e=>{setWithSnippet(false);setFile(e.target.files?.[0]);}}/></label>
+            <label className="fm-check"><input type="checkbox" disabled={!file} checked={withSnippet} onChange={e=>setWithSnippet(e.target.checked)}/>제공된 요약(snippet)의 이용 권한을 확인했고 자체 서버에서 제목과 함께 분석합니다.</label>
+            <p className="fm-dim">{domestic&&'매체 소재국이 한국인 기사만 분석합니다. '}분석을 누르면 선별 기준과 {withSnippet?'제목 및 요약(합산 1,000자 이내)':'제목'}을 자체 서버로 보냅니다. 파일과 판정은 서버에 저장하지 않습니다. 이전 검수와 승인 상태는 가져오지 않습니다.</p>
           </>:<>
-            <label className="fm-check"><input type="checkbox" checked={auto} onChange={e=>setAuto(e.target.checked)}/>15분 간격으로 자동 선별</label>
-            <p className="fm-dim">{source===feed?'최근 72시간 동안 피드별 최대 30건의 제목을 비교합니다.':'DB 연결이 필요합니다. 접근 권한 내 제목과 제공되는 발췌문을 비교합니다.'} 프로필별 제목·링크·메타데이터와 판정은 최대 7일, 200건까지 보관합니다. 프로필 설정은 삭제할 때까지 유지합니다.</p>
+            {!editing&&<label className="fm-check"><input type="checkbox" checked={auto} onChange={e=>setAuto(e.target.checked)}/>15분 간격으로 자동 선별</label>}
+            <p className="fm-dim">{source===feed?domestic?'최근 72시간 중 피드별 제목 50건을 기본으로 비교합니다. 직전 수집의 마지막 기사와 발행 시각이 같거나 이후인 기사가 몰리면 최대 150건까지 확인합니다.':'최근 72시간 동안 피드별 최대 30건의 제목을 비교합니다.':'DB 연결이 필요합니다. 접근 권한 내 제목과 제공되는 발췌문을 비교합니다.'} 프로필별 제목·링크·메타데이터와 판정은 최대 7일, 200건까지 보관합니다. 프로필 설정은 삭제할 때까지 유지합니다.</p>
+            {editing&&<p>저장하면 자동으로 재선별합니다. 다시 조회되는 기사는 새 조건을 적용합니다. 담당자 판정과 최초 선별 기록은 유지됩니다. 수집 중이거나 직전 요청 후 30초 이내에는 저장할 수 없습니다.</p>}
           </>}
-          <button type="submit" className="fm-primary">{working?'처리 중':source==='file'?'파일 제목 분석':'프로필 등록 및 첫 조회'}</button>
+          <button type="submit" className="fm-primary">{working?'처리 중':editing?'저장 및 재선별':source==='file'?withSnippet?'제목과 요약 분석':'파일 제목 분석':'프로필 등록 및 첫 조회'}</button>
         </fieldset>
       </form>}
       {watch&&!edit&&<>

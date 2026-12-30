@@ -3,11 +3,15 @@ import { normalize } from './foreign-monitor';
 import { canonicalArticleUrl } from './foreign-stories';
 
 // Versions are saved with each decision so an operator can reproduce a shortlist.
-export const screeningVersion = 'press-2';
+export const screeningVersion = 'press-3';
+export const releaseThreshold = 0.65;
 export type Criteria = {
   name: string;
   keywords: string[];
   context?: string[];
+  releasePhrases?: string[];
+  anchors?: string[];
+  ambiguous?: string[];
   topics: string[];
   exclusions: string[];
   alerts: string[];
@@ -25,13 +29,17 @@ export type Match = {
   hit: string; against: string; urgent: string; similarity: number | null;
   context?: string; topic: string; learned: string; tone: string;
   feedback?: Feedback;
+  release?: {phrase:string; similarity:number; anchor:string};
+  ambiguous?: string;
+  anchor?: string;
 };
 export type Screened = {
   article: Article; match: Match; at: string; model: string; rule: string; decisions: Decision[];
 };
 export type Scan = {
   at: string; model: string; input: number; matched: number; excluded: number; partial: boolean;
-  feeds: {source:string;country:string;status:string;count:number;checkedAt?:string;newestAt?:string|null}[];
+  fresh?:number;
+  feeds: {source:string;country:string;status:string;count:number;checkedAt?:string;newestAt?:string|null;cursor?:string;overflow?:number;gap?:boolean}[];
 };
 export type Watch = {
   id: string; criteria: Criteria; auto: boolean; input: 'rss'|'news'|'kr'|'kr-news'; revision: number;
@@ -50,7 +58,7 @@ const koreanTone = [
   '특혜 논란과 안전사고, 부실 대응을 두고 주민들의 비판과 반발이 커졌다.',
   '지자체가 행사 일정과 신청 방법을 안내했다.',
 ];
-export const domesticVersion='kr-2';
+export const domesticVersion='kr-3';
 
 export function parseCriteria(value: unknown): Criteria {
   const v = value as Criteria;
@@ -62,10 +70,17 @@ export function parseCriteria(value: unknown): Criteria {
     return [...new Set(lines.map(t=>t.trim()))];
   }
   const keywords=list(v.keywords,60), topics=list(v.topics,12,300);
-  if (!keywords.length && !topics.length) throw Error('검색어나 관심 주제를 한 개 이상 입력하세요.');
+  const releasePhrases=v.releasePhrases===undefined?[]:list(v.releasePhrases,12,300);
+  const anchors=v.anchors===undefined?[]:list(v.anchors,40);
+  const ambiguous=v.ambiguous===undefined?[]:list(v.ambiguous,40);
+  if (!keywords.length && !topics.length && !(releasePhrases.length && anchors.length))
+    throw Error('검색어, 관심 주제 또는 보도자료 문구와 기관·사업명 단서를 입력하세요.');
+  if(releasePhrases.length&&!anchors.length&&!keywords.length)
+    throw Error('보도자료를 비교하려면 기관·사업명 단서 또는 검색어가 필요합니다.');
   const regional=v.context===undefined?{}:{context:list(v.context,40)};
   if(regional.context?.length && !keywords.length) throw Error('지역 단서를 사용하려면 기관명이나 검색어를 입력하세요.');
-  return {name:v.name.trim(),keywords,...regional,topics,exclusions:list(v.exclusions,40),alerts:list(v.alerts,40)};
+  return {name:v.name.trim(),keywords,...regional,topics,exclusions:list(v.exclusions,40),alerts:list(v.alerts,40),
+    ...(releasePhrases.length?{releasePhrases}:{}),...(anchors.length?{anchors}:{}),...(ambiguous.length?{ambiguous}:{})};
 }
 export function articleText(article: Article) {
   return [article.title, article.snippet].filter(Boolean).join(' ').slice(0,1000);
@@ -185,7 +200,31 @@ export function feedbackSummary(rows:Screened[]) {
 export function screeningTexts(criteria:Criteria, articles: Article[], previous: Screened[]) {
   const allowed=articles.filter(semanticInput);
   if (!allowed.length) return [];
-  return [...new Set([...criteria.topics,...(criteria.context?koreanTone:toneAnchors),...feedback(previous).map(r=>articleText(r.article)),...allowed.map(articleText)])];
+  return [...new Set([...criteria.topics,...(criteria.releasePhrases??[]),...(criteria.context?koreanTone:toneAnchors),...feedback(previous).map(r=>articleText(r.article)),...allowed.map(articleText)])];
+}
+
+// Ignore only occurrences inside an ambiguous name. A separate mention or an
+// explicitly configured longer name can still identify the institution.
+function agencyTerms(criteria:Criteria,text:string){
+  const domestic=!!criteria.context;
+  const ambiguous=criteria.ambiguous?.filter(word=>termIn(text,word,domestic))??[];
+  const find=(terms?:string[])=>terms?.find(term=>{
+    if(!termIn(text,term,domestic))return false;
+    if(!ambiguous.length)return true;
+    const needle=fold(term).replaceAll(' ','');
+    let rest=text;
+    for(const name of ambiguous){
+      const word=fold(name);
+      if(!word.replaceAll(' ','').includes(needle))continue;
+      if(domestic && /^[가-힣 ]+$/.test(word)){
+        const pattern=word.replaceAll(' ','').split('').join('\\s*');
+        rest=rest.replace(new RegExp(pattern,'gu'),'#');
+      }else rest=rest.replaceAll(word,'#');
+    }
+    return termIn(rest,term,domestic);
+  })||'';
+  const hit=find(criteria.keywords);
+  return {hit,context:find(criteria.context),anchor:find(criteria.anchors),ambiguous:hit?'':ambiguous[0]};
 }
 
 export function screen(criteria: Criteria, article: Article, vectors: Corpus, previous: Screened[]=[]): Match {
@@ -193,9 +232,9 @@ export function screen(criteria: Criteria, article: Article, vectors: Corpus, pr
 }
 function screenWithExamples(criteria: Criteria, article: Article, vectors: Corpus, prior:ReturnType<typeof examples>): Match {
   const text=fold(articleText(article));
-  const find=(terms:string[],location=false)=>terms.find(term=>termIn(text,term,location&&!!criteria.context)) || '';
-  const hit=find(criteria.keywords,true), against=find(criteria.exclusions), urgent=find(criteria.alerts);
-  const context=find(criteria.context||[],true);
+  const find=(terms:string[])=>terms.find(term=>termIn(text,term,false)) || '';
+  const against=find(criteria.exclusions), urgent=find(criteria.alerts);
+  const {hit,context,anchor,ambiguous}=agencyTerms(criteria,text);
   const vector=semanticInput(article)?vectors.get(articleText(article)):undefined;
   const score=(key:string)=> {
     const other=vectors.get(key);
@@ -205,6 +244,13 @@ function screenWithExamples(criteria: Criteria, article: Article, vectors: Corpu
   for (const t of criteria.topics) {
     const sim=score(t);
     if (sim!==null && (similarity===null || sim>similarity)) { similarity=sim; topic=t; }
+  }
+  let release:Match['release'];
+  const support=anchor||hit||context;
+  if(vector && support)for(const phrase of criteria.releasePhrases??[]){
+    const sim=score(phrase);
+    if(sim!==null && sim>=releaseThreshold && (!release||sim>release.similarity))
+      release={phrase,similarity:sim,anchor:support};
   }
   const {learned,signal}=vector && prior.length ? neighbors(article,prior,score) : {learned:'',signal:undefined};
   const [positive,negative,neutral]=(criteria.context?koreanTone:toneAnchors).map(score);
@@ -221,10 +267,12 @@ function screenWithExamples(criteria: Criteria, article: Article, vectors: Corpu
   if(criteria.context?.length && !hit && learned!=='follow') {
     kind=context ? 'review' : 'exclude';
   }
+  if(ambiguous)kind=anchor||context?'review':'exclude';
+  if(release && kind==='exclude')kind='review';
   if(against || learned==='mute') kind=urgent && (criteria.context ? kind!=='exclude' : related) ? 'review' : 'exclude';
   // One step at most. Protect direct hits, warnings, exclusion rules and the
   // domestic location requirement. No decision is generated by this rule.
-  if (signal && (signal.confidence==='medium'||signal.confidence==='high') && !against && !hit) {
+  if (signal && (signal.confidence==='medium'||signal.confidence==='high') && !against && !hit && !ambiguous) {
     if (signal.support && (!criteria.context?.length || context) && kind!=='candidate') {
       kind=kind==='exclude'?'review':'candidate';
       signal.effect='promote';
@@ -234,7 +282,8 @@ function screenWithExamples(criteria: Criteria, article: Article, vectors: Corpu
     }
   }
   // A risk word alone, such as "criticism", cannot make an unrelated story urgent.
-  return {kind,hit,...(context?{context}:{}),against,urgent:kind==='exclude'?'':urgent,similarity,topic,learned,tone,...(signal?{feedback:signal}:{})};
+  return {kind,hit,...(context?{context}:{}),against,urgent:kind==='exclude'?'':urgent,similarity,topic,learned,tone,
+    ...(signal?{feedback:signal}:{}),...(release?{release}:{}),...(ambiguous?{ambiguous,anchor}:{})};
 }
 export function scoreRows(criteria: Criteria, articles:Article[], vectors:Corpus, model:string, history:Screened[], at:string): Screened[] {
   const prior=examples(history);
@@ -250,13 +299,14 @@ export function csvCell(v:string) {
   return '"'+clean.replaceAll('"','""')+'"';
 }
 export function evidenceCsv(watch:Watch) {
-  const table=[['내부 검수용','프로필','버전','선별 UTC','모델','규칙','매체','링크','추천','검색어','지역·정책 단서','주제','코사인 유사도','제외어','주의어','유사 사례','논조 추정','판정 UTC','검수자','판정','사유','유사 판정 근거']];
+  const table=[['내부 검수용','프로필','버전','선별 UTC','모델','규칙','매체','링크','추천','검색어','지역·정책 단서','주제','코사인 유사도','제외어','주의어','유사 사례','논조 추정','판정 UTC','검수자','판정','사유','유사 판정 근거','보도자료 문구','보도자료 유사도','식별 단서','모호한 표현']];
   for(const row of watch.rows) {
     const m=row.match;
     for(const d of row.decisions.length?row.decisions:[null]) {
       table.push(['선별 근거',watch.criteria.name,String(watch.revision),row.at,row.model,row.rule,row.article.source,row.article.url,
         m.kind,m.hit,m.context||'',m.topic,m.similarity?.toFixed(4)??'',m.against,m.urgent,m.learned,m.tone,
-        d?.at??'',d?.reviewer??'',d?choices[d.choice]:'미검수',d?.reason??'',m.feedback?feedbackReason(m.feedback):'']);
+        d?.at??'',d?.reviewer??'',d?choices[d.choice]:'미검수',d?.reason??'',m.feedback?feedbackReason(m.feedback):'',
+        m.release?.phrase??'',m.release?.similarity.toFixed(4)??'',m.release?.anchor||m.anchor||'',m.ambiguous||'']);
     }
   }
   return '\uFEFF'+table.map(line=>line.map(csvCell).join(',')).join('\r\n');

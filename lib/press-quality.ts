@@ -1,3 +1,5 @@
+import { agencies, trialCalendar } from './agency-trial';
+import type { AgencyId } from './agency-presets';
 import { qualityUrl } from './press-quality-key';
 import { kst } from './foreign-monitor';
 import { csvCell } from './press-match';
@@ -13,6 +15,7 @@ export const outcomes={
 type Observed=ObservedRow & {model?:string;rule?:string;choice?:string};
 export type EvaluationInput={
   agency:string; start:number; end:number; now:number; gold:ReferenceRow[]; observations:Observed[];
+  trial?:AgencyId; corrections?:{key:string; requested:number; received?:number}[];
   slots:(DeliverySlot & {agency?:string})[]; provenance:string; warnings:string[];
 };
 export type Comparison={ref:ReferenceRow; seen?:Observed; result:keyof typeof outcomes};
@@ -61,7 +64,13 @@ export function compare(input:EvaluationInput){
       (!found?'unseen':seen.selected?'falseAlarm':'correct');
     return {ref,seen,result};
   });
-  const delivery=punctuality(slots,start,end,now);
+  const trial=input.trial?trialCalendar(input.trial,start,end,now,slots,truth):undefined;
+  if(trial)warnings.push(...trial.warnings);
+  const delivery=punctuality(trial?.slots??slots,start,end,now);
+  const corrections=(input.corrections??[]).filter(c=>inside(c.requested)).map(c=>{
+    const received=c.received&&c.received>=c.requested&&c.received<=now?c.received:undefined;
+    return {...c,received,state:received?received-c.requested<=600000?'10분 이내':'10분 초과':now-c.requested>600000?'10분 경과 · 미접수':'접수 대기'};
+  });
   const total=stats(items);
   const outside=observations.filter(r=>inside(r.published)&&inside(r.collected)&&!ids.has(r.id)).length;
   if(outside)warnings.push('정답표에 없는 수집 기사 '+outside+'건은 오탐으로 간주하지 않고 평가에서 제외했습니다.');
@@ -72,7 +81,7 @@ export function compare(input:EvaluationInput){
     const list=items.filter(x=>x.ref.kind===kind);
     return {kind,count:list.length,...stats(list)};
   }).filter(g=>g.count);
-  return {agency,start,end,now,provenance,items,groups,total,delivery,ontime:ratio(delivery.onTime,delivery.total),
+  return {agency,start,end,now,provenance,items,groups,total,delivery,trial,corrections,ontime:ratio(delivery.onTime,delivery.total),
     outside,skipped:gold.length-truth.length,warnings};
 }
 export type QualityReport=ReturnType<typeof compare>;
@@ -95,7 +104,7 @@ export function liveInput(gold:ReferenceRow[],e:EvidenceResult,start:number,end:
   if(e.errors||e.partial||e.invalid)warnings.push('일부 수집 '+e.partial+'회, 실패 '+e.errors+'회, 시각·매체 등 식별 정보 부족 '+e.invalid+'건이 있습니다.');
   if(!external&&(!e.activeSince||e.activeSince>start))warnings.push('현재 자동 일정 이전 구간은 전체 납품 의무를 알 수 없습니다. 별도 납품대장으로 확인하세요.');
   const observations=e.found.flatMap((data,i)=>data?[{agency:e.name,kind:'web' as const,id:gold[i].id,...data,selected:data.choice!=='exclude'}]:[]);
-  return {agency:e.name,start,end,now:e.now,gold,observations,slots:external??e.slots,warnings,
+  return {agency:e.name,start,end,now:e.now,gold,observations,slots:external??e.slots,corrections:external?[]:e.corrections,warnings,
     provenance:'운영 웹 최초 선별 · 후보와 검토 대상 포함 · 기록 '+kst(e.first)+' ~ '+kst(e.last)+' KST · 정상 또는 일부 수집 '+e.successes+'회'+(external?' · 납품은 별도 대장 기준':'')};
 }
 const stamp=(t?:number)=>t===undefined?'':new Date(t).toISOString();
@@ -106,6 +115,12 @@ export function qualityCsv(report:QualityReport){
     [report.agency,stamp(report.start),stamp(report.end),stamp(report.now),report.provenance],
     ...report.warnings.map(w=>['주의',w]),['지표','분자','분모','값','정의'],
   ];
+  if(report.trial){
+    const trial=report.trial, spec=agencies[trial.id];
+    rows.push(['모의 검수',spec.name,spec.notice,spec.deadline,spec.format],
+      ['마감 경과 근무일',String(d.total),'정답 표본이 있는 근무일',String(trial.sampled)],
+      ['정답표에 없는 매체',...trial.missing],['계약 및 납품 형태 확인은 별도 증빙 필요']);
+  }
   for(const [name,m,formula] of [
     ['수집률',t.coverage,'기간 내 수집한 관련 기사 / 관련 정답'],
     ['오탐률',t.falseRate,'선정한 무관 기사 / 기간 내 수집한 무관 정답'],
@@ -123,5 +138,22 @@ export function qualityCsv(report:QualityReport){
   rows.push(['회차','마감 UTC','접수 UTC','상태','정시 여부']);
   for(const row of d.rows)rows.push([row.key,stamp(row.due),stamp(row.received),row.state,
     !row.received||row.received>report.now?'접수 미확인':row.received<=row.due?'정시':'지연']);
+  if(report.corrections.length)rows.push(['수정 회차','요청 UTC','재접수 UTC','내부 목표'],...report.corrections.map(c=>
+    [c.key,stamp(c.requested),stamp(c.received),c.state]));
+  return '\uFEFF'+rows.map(row=>row.map(csvCell).join(',')).join('\r\n');
+}
+
+// Re-importable, label-scoped exports let operators join disjoint batches without
+// extending the retention of server-side evidence or disclosing article text.
+export function batchCsv(v:QualityReport,kind:'receipts'|'observed'){
+  const rows=kind==='receipts'?[
+    ['기관','회차','마감시각','접수시각','상태'],
+    ...v.delivery.rows.map(r=>[v.agency,r.key,stamp(r.due),stamp(r.received),r.received?'접수':'미확인'])
+  ]:[
+    ['기관','매체유형','매체명','발행시각','기사ID','선정여부','수집시각'],
+    ...v.items.flatMap(({seen})=>seen?[[v.agency,mediaNames[seen.kind],seen.source,stamp(seen.published),
+      seen.kind==='web'?seen.id:decodeURIComponent(seen.id.split(':').slice(2).join(':')),
+      seen.selected?'선정':'제외',stamp(seen.collected)]]:[])
+  ];
   return '\uFEFF'+rows.map(row=>row.map(csvCell).join(',')).join('\r\n');
 }

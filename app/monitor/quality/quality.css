@@ -29,3 +29,8 @@
   .pq-grid:not(.pq-files)>label:first-child,.pq-line>*:last-child {grid-column:1/-1}
   .pq input[type=date] {font-size:13px;padding:6px}
 }
+.pq-trial {background:var(--shade);border-radius:10px;padding:14px 16px;margin:12px 0;overflow-wrap:anywhere}
+.pq-trial h3 {margin:0 0 8px;font-size:17px}
+.pq-trial a {color:var(--teal);font-weight:650}
+.pq-trial table {background:white}
+.pq-form fieldset {min-width:0}

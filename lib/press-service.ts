@@ -2,13 +2,13 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { IncomingMessage } from 'node:http';
-import { collectDomesticRss } from './domestic-rss';
+import { fetchDomesticFeeds, domesticWindow } from './domestic-rss';
 import { isDomesticInput } from './domestic-profile';
 import { collectForeignRss } from './foreign-rss';
 import { isKorea, readEntry, type Article } from './foreign-monitor';
 import { readNewsArticlesForApi } from './news-api-store';
 import { briefCommand, captureDue, dueIssue, finishDelivery, prepareDelivery, pruneBriefs, type BriefWatch, type Brief, type Board } from './press-briefing';
-import { deliverBrief, deliveryTarget } from './press-delivery';
+import { deliverBriefWithReceipt, deliveryTarget } from './press-delivery';
 import { canSummarize, parseSummaryRequest, startSummary, summarizing, type SummaryRequest } from './press-summary';
 import { pruneTrend, trendView, updateTrend, type TrendWatch } from './press-trends';
 import { acceptable, articleKey, collectStudy, createStudy, decideStudy, pruneStudies, queries, studiesFor,
@@ -41,7 +41,7 @@ function evidencePath(p:Policy,w:Watch){
   return resolve(folder(),fingerprint(p)+'.'+createHash('sha256').update(w.id).digest('hex')+'.observations');
 }
 function measure(p:Policy,w:StoredWatch,rows:Screened[]|null){
-  try{observe(evidencePath(p,w),w,rows,Date.now());}
+  try{return observe(evidencePath(p,w),w,rows,Date.now());}
   catch{console.error('[press-monitor] cannot record screening evidence');}
 }
 function save(p:Policy, watches:Watch[]){
@@ -82,16 +82,16 @@ function view(p:Policy, id:string,scope:string|null){
   };
 }
 let rssCache:{at:number; pending:ReturnType<typeof collectForeignRss>}|undefined;
-let domesticCache:{at:number;pending:ReturnType<typeof collectDomesticRss>}|undefined;
+let domesticCache:{at:number;pending:ReturnType<typeof fetchDomesticFeeds>}|undefined;
 async function source(p:Policy,w:BriefWatch){
   if(w.input==='kr') {
     if(!rssAllowed(p)) throw Error('국내 매체 접근 범위를 확인하세요.');
     const cutoff=dueIssue(w,Date.now())?.prepare??0;
     if(!domesticCache || domesticCache.at<cutoff || Date.now()-domesticCache.at>5*60_000)
-      domesticCache={at:Date.now(),pending:collectDomesticRss()};
-    const {items,feeds}=await domesticCache.pending;
+      domesticCache={at:Date.now(),pending:fetchDomesticFeeds()};
+    const {items,feeds}=domesticWindow(await domesticCache.pending,w.scan?.feeds);
     if(!items.length) throw Error('국내 수집 실패');
-    return {items,feeds,partial:feeds.some(f=>f.status!=='ok')};
+    return {items,feeds,partial:feeds.some(f=>f.status!=='ok'||f.gap||f.overflow>0)};
   }
   if(w.input==='rss') {
     if(!rssAllowed(p)) throw Error('RSS 접근 범위를 확인하세요.');
@@ -178,8 +178,8 @@ async function run(p:Policy,w:Watch) {
     }
     updateTrend(current,Date.now(),previous);
     const draft=captureDue(current,Date.parse(at),Date.now());
+    current.scan.fresh=measure(p,current,fresh);
     save(p,all);
-    measure(p,current,fresh);
     if(draft) suggest(p,current.id,draft);
   } catch {
     const all=load(p);
@@ -217,11 +217,11 @@ function dispatch(p:Policy,w:BriefWatch,all:StoredWatch[],now:number) {
     const job=prepareDelivery(w,b,now);
     if(!job) continue;
     save(p,all);
-    void deliverBrief(w.id,p.tokenHash,job.target,job.id,job.payload).then(ok=>{
+    void deliverBriefWithReceipt(w.id,p.tokenHash,job.target,job.id,job.payload).then(result=>{
       const fresh=load(p);
       const current=fresh.find(x=>x.id===w.id)?.desk?.reports.find(x=>x.key===b.key);
       if(!current || current.version!==b.version || current.approvedAt!==b.approvedAt) return;
-      finishDelivery(current,ok,Date.now());
+      finishDelivery(current,result.ok,result.at,result.status);
       save(p,fresh);
     }).catch(()=>console.error('[press-monitor] cannot persist delivery result'));
   }
@@ -428,6 +428,18 @@ export async function pressRequest(req:IncomingMessage,p:Policy,url:URL) {
           dest.filters.push(...shared);
         }
         pruneStudies(all,Date.now());
+      }else if(q.action==='criteria'){
+        if(q.version!==current.revision||watchers.has(current.id))throw new BadRequest('조회가 끝나면 새로고침하고 다시 저장하세요.');
+        if(current.lastAttempt&&Date.now()-Date.parse(current.lastAttempt)<30000)
+          throw new BadRequest('직전 조회 후 30초가 지나면 저장할 수 있습니다.');
+        let criteria;
+        try{criteria=parseCriteria(q.criteria);}catch(e){throw new BadRequest((e as Error).message);}
+        if(criteria.name!==current.criteria.name)throw new BadRequest('기존 프로필 이름을 유지하세요.');
+        if(isDomesticInput(current.input))criteria.context??=[];
+        else delete criteria.context;
+        current.criteria=criteria;
+        current.revision++;
+        scan=true;
       }else if(q.action==='auto'){
         current.auto=q.auto===true;
         if(!current.auto && current.desk?.schedule.enabled){

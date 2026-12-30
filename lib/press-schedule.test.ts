@@ -61,3 +61,23 @@ test('zero lead hands off at the exact deadline even on leap day',()=>{
   assert.throws(()=>nextIssue(s,NaN));
   assert.throws(()=>latestPrepared(s,Infinity));
 });
+
+test('a single morning issue collects a full day and carries weekend and holiday articles forward',()=>{
+  const s=parseSchedule({...defaultSchedule,morning:'07:00',daily:true,holidays:['2027-01-12','2027-01-11','2027-01-11']});
+  assert.deepEqual(s.holidays,['2027-01-11','2027-01-12']);
+  const friday=issueFor(s,'2027-01-08','조간');
+  const wednesday=issueFor(s,'2027-01-13','조간');
+  assert.equal(friday.end-friday.start,86400000);
+  assert.equal(friday.end,kst('2027-01-08T06:30'));
+  assert.equal(wednesday.start,friday.end);
+  assert.equal(wednesday.due,kst('2027-01-13T07:00'));
+  assert.deepEqual(nextIssue(s,friday.due),wednesday);
+  assert.deepEqual(latestPrepared(s,wednesday.prepare-1),friday);
+  assert.deepEqual(latestPrepared(s,wednesday.prepare),wednesday);
+  assert.throws(()=>issueFor(s,'2027-01-13','석간'));
+  assert.throws(()=>issueFor(s,'2027-01-11','조간'));
+  for(const patch of [{daily:'true'},{holidays:'2027-01-01'},{holidays:['2027-02-29']}])
+    assert.throws(()=>parseSchedule({...s,...patch}));
+  const twice={...s,daily:false,morning:'06:30'};
+  assert.equal(issueFor(twice,wednesday.day,'조간').start,issueFor(twice,friday.day,'석간').end);
+});

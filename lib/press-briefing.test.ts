@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  briefCommand, briefEntries, captureDue, dueIssue, finishDelivery, issueRows,
+  briefCommand, briefEntries, captureDue, dueIssue, finishDelivery, issueRows, firstReceipt, correctionResult,
   prepareDelivery, pruneBriefs, type Brief, type BriefWatch,
 } from './press-briefing';
+import { deliverySlots } from './press-punctuality';
 import type { Choice, Match, Screened } from './press-match';
 import { defaultSchedule, issueFor } from './press-schedule';
 
@@ -180,4 +181,54 @@ test('an explicitly queued two-minute lead changes only dispatch time, never the
   assert.equal(prepareDelivery(w,b,due-120000)?.payload.issue.due,due);
   finishDelivery(b,true,due-5000);
   assert.equal(b.status,'sent');
+});
+
+test('each correction requires review, consent and the original target, and keeps the initial receipt intact',()=>{
+  const {w,approved}=approvedProfile();
+  const original=briefCommand(w,{...identity(approved),...queue,early:true},prepare+5,target).selected!;
+  const originalJob=prepareDelivery(w,original,due-1000)!;
+  finishDelivery(original,true,due-30,202);
+  const request={op:'correction',reason:'수치 정정 요청',by:'실무자'};
+  const start=due+1;
+  assert.throws(()=>briefCommand(w,{...identity(original),...request,reason:'  '},start,target));
+  const draft=briefCommand(w,{...identity(original),...request},start,target).selected!;
+  assert.equal(draft.approvedAt,undefined);
+  assert.equal(firstReceipt(draft),due-30);
+  assert.equal(deliverySlots(w,start).at(-1)?.received,due-30);
+  assert.throws(()=>briefCommand(w,{...identity(draft),...queue,correction:1},start,target));
+  assert.throws(()=>briefCommand(w,{...identity(original),...request},start,target));
+  const rebuilt=briefCommand(w,{...identity(draft),op:'rebuild'},start+1,target).selected!;
+  const approvedAgain=briefCommand(w,approval(rebuilt),start+2,target).selected!;
+  const command={...identity(approvedAgain),...queue,correction:1};
+  assert.throws(()=>briefCommand(w,{...command,confirm:false},start+3,target));
+  assert.throws(()=>briefCommand(w,{...command,correction:2},start+3,target));
+  assert.throws(()=>briefCommand(w,{...command,targetId:'new'},start+3,{...target,id:'new'}));
+  const first=briefCommand(w,command,start+3,target).selected!;
+  const job=prepareDelivery(w,first,start+3)!;
+  assert.notEqual(job.id,originalJob.id);
+  assert.deepEqual(job.payload.correction,{revision:1,originalReceivedAt:due-30});
+  assert.doesNotMatch(JSON.stringify(job.payload),/수치 정정 요청|실무자/);
+  assert.equal(prepareDelivery(w,first,start+4),undefined);
+  finishDelivery(first,true,start+5,503);
+  assert.equal(first.status,'failed');
+  assert.equal(correctionResult(first.corrections![0],start+5).within,undefined);
+  assert.equal(deliverySlots(w,start+5).at(-1)?.received,due-30);
+  const retry={...command,...identity(first)};
+  assert.throws(()=>briefCommand(w,retry,start+6,target));
+  const retried=briefCommand(w,{...retry,retryReview:true},start+6,target).selected!;
+  assert.deepEqual(prepareDelivery(w,retried,start+6),job);
+  finishDelivery(retried,true,start+600000,200);
+  assert.equal(correctionResult(retried.corrections![0],start+600100).within,true);
+  assert.deepEqual(retried.deliveries?.map(d=>[d.revision,d.httpStatus,d.receivedAt]),[
+    [0,202,due-30],[1,503,undefined],[1,200,start+600000],
+  ]);
+  const next=start+601000;
+  const second=briefCommand(w,{...identity(retried),...request},next,target).selected!;
+  const review=briefCommand(w,approval(second),next+1,target).selected!;
+  const resent=briefCommand(w,{...identity(review),...queue,correction:2},next+2,target).selected!;
+  assert.notEqual(prepareDelivery(w,resent,next+3)!.id,job.id);
+  finishDelivery(resent,true,next+600001,202);
+  assert.equal(correctionResult(resent.corrections![1],next+600001).within,false);
+  assert.equal(firstReceipt(resent),due-30);
+  assert.equal(deliverySlots(w,next+600001).at(-1)?.received,due-30);
 });

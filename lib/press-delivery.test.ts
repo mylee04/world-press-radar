@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { deliveryTarget, deliverBrief } from './press-delivery';
+import { deliveryTarget, deliverBrief, deliverBriefWithReceipt } from './press-delivery';
 
 const row = {
   watchId: 'unit-profile', tokenHash: 'unit-tenant', label: '내부 수신함',
@@ -77,4 +77,18 @@ test('delivery uses only the operator endpoint, never redirects or retries, and 
   assert.deepEqual(await req.json(), payload);
   for (let i=0; i<3; i++) assert.equal(await send(), false);
   assert.equal(calls.length, 4);
+}));
+
+test('the HTTP receipt records local response time and status without following redirects',()=>isolated(async calls=>{
+  configure(row);
+  const selected=target()!;
+  const start=Date.now();
+  const response=()=>deliverBriefWithReceipt(row.watchId,row.tokenHash,selected.id,'key',{});
+  const accepted=await response();
+  assert.equal(accepted.status,202);
+  assert.ok(accepted.ok && accepted.at>=start && accepted.at<=Date.now());
+  const redirect=await response();
+  assert.equal(redirect.status,302);
+  assert.equal(redirect.ok,false);
+  assert.equal(calls.length,2);
 }));

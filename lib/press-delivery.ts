@@ -36,11 +36,19 @@ export function deliveryTarget(watchId: string, tokenHash: string): {label: stri
 export async function deliverBrief(
   watchId: string, tokenHash: string, targetId: string, key: string, payload: unknown
 ): Promise<boolean> {
+  return (await deliverBriefWithReceipt(watchId,tokenHash,targetId,key,payload)).ok;
+}
+
+// Timestamp the HTTPS response before persistence. This proves endpoint acceptance
+// only, not a person reading a message or a downstream viewer publishing the file.
+export async function deliverBriefWithReceipt(
+  watchId:string,tokenHash:string,targetId:string,key:string,payload:unknown,
+):Promise<{ok:boolean;at:number;status?:number}> {
   const target = resolveDelivery(watchId, tokenHash);
-  if (!target || target.id !== targetId || !key.trim() || /[\u0000-\u001f\u007f]/.test(key)) return false;
+  if (!target || target.id !== targetId || !key.trim() || /[\u0000-\u001f\u007f]/.test(key)) return {ok:false,at:Date.now()};
   try {
     const body = JSON.stringify(payload);
-    if (body === undefined) return false;
+    if (body === undefined) return {ok:false,at:Date.now()};
     const response = await fetch(target.url, {
       method: 'POST',
       redirect: 'error',
@@ -53,10 +61,11 @@ export async function deliverBrief(
       },
       body,
     });
+    const at=Date.now();
     void response.body?.cancel().catch(() => {});
-    return response.status >= 200 && response.status < 300;
+    return {ok:response.status >= 200 && response.status < 300,at,status:response.status};
   } catch {
     // Fetch errors can include the destination URL. The scheduler needs only the outcome.
-    return false;
+    return {ok:false,at:Date.now()};
   }
 }

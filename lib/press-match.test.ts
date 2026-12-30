@@ -204,3 +204,66 @@ test('evidence CSV escapes formula cells and newlines, keeps every review, omits
   for (const value of ["' =TEST()", "'@name", "'＋TEST", 'a,""b"" c', '긴급', '판정 취소']) assert.ok(csv.includes(value));
   assert.ok(!csv.includes('private excerpt') && !csv.includes('Seoul report'));
 });
+
+test('release phrases require independent search terms or identifiers and have bounded inputs',()=>{
+  const input={...profile,keywords:[],topics:[],anchors:['새뜰공원'],releasePhrases:[' 공원 정비 ','공원 정비']};
+  assert.deepEqual(parseCriteria(input).releasePhrases,['공원 정비']);
+  assert.throws(()=>parseCriteria({...input,anchors:[],topics:['환경']}));
+  assert.throws(()=>parseCriteria({...input,releasePhrases:['문'.repeat(301)]}));
+  assert.throws(()=>parseCriteria({...input,releasePhrases:Array(13).fill('새 사업')}));
+  assert.throws(()=>parseCriteria({...input,anchors:'새뜰공원'}));
+  assert.throws(()=>parseCriteria({...input,ambiguous:['새뜰\n대']}));
+});
+
+test('semantic press release review needs corroboration and includes evidence without selecting the article',()=>{
+  const phrase='새뜰공원 산책로 재정비';
+  const criteria=parseCriteria({...profile,keywords:['해솔시'],topics:[],context:['솔빛동'],anchors:['새뜰공원'],releasePhrases:[phrase]});
+  const item={...article('산책길 새 단장'),snippet:'새뜰공원 개장'};
+  const key=item.title+' '+item.snippet;
+  const vectors:Corpus=new Map([[key,[1,0]],[item.title,[1,0]],[phrase,[.65,Math.sqrt(1-.65**2)]]]);
+  assert.ok(screeningTexts(criteria,[item],[]).includes(phrase));
+  const rows=scoreRows(criteria,[item],vectors,'test',[],at);
+  assert.equal(rows[0].match.kind,'review');
+  assert.deepEqual(rows[0].match.release,{phrase,similarity:.65,anchor:'새뜰공원'});
+  assert.equal(selectedRow(rows[0]),false);
+  const csv=evidenceCsv({id:'test',criteria,rows,revision:2,auto:false,input:'kr-news'});
+  assert.ok(csv.includes(phrase)&&csv.includes('0.6500'));
+  assert.equal(screen(criteria,article(item.title),vectors).kind,'exclude');
+  assert.equal(screen(criteria,item,new Map([[key,[1,0]],[phrase,[.649,0]]])).kind,'exclude');
+  assert.equal(screen(criteria,article('해솔시 지원'),vectors).kind,'candidate');
+});
+
+test('explicit rules and publisher model restrictions take precedence over release similarity',()=>{
+  const item=article('새뜰공원 어린이 놀이터 조성');
+  const phrase='놀이터 신설';
+  const criteria=parseCriteria({...profile,keywords:[],topics:[],anchors:['새뜰공원'],releasePhrases:[phrase]});
+  const vectors:Corpus=new Map([[item.title,[1,0]],[phrase,[1,0]],['다른 공원 놀이터',[1,0]]]);
+  assert.equal(screen(criteria,item,vectors).kind,'review');
+  assert.equal(screen({...criteria,exclusions:['놀이터']},item,vectors).kind,'exclude');
+  assert.equal(screen(criteria,item,vectors,[judged('다른 공원 놀이터','mute')]).kind,'exclude');
+  const restricted={...item,source:'한국일보'};
+  assert.deepEqual(screeningTexts(criteria,[restricted],[]),[]);
+  assert.equal(screen(criteria,restricted,vectors).release,undefined);
+  assert.equal(screen(criteria,restricted,vectors).kind,'exclude');
+});
+
+test('ambiguous aliases do not establish identity even with topic or history matches',()=>{
+  const criteria=parseCriteria({...profile,keywords:['해솔','하늘빛','해솔시'],context:['해솔'],anchors:['별빛재단'],ambiguous:['해솔대','하늘빛']});
+  const row=compare('해솔 대학교 교육 사업',[judged('대학 사업','follow')],.98,criteria);
+  assert.equal(row.match.hit,'');
+  assert.equal(row.match.ambiguous,'해솔대');
+  assert.equal(row.match.kind,'exclude');
+  assert.equal(screen(criteria,article('배우 하늘빛 출연'),new Map()).kind,'exclude');
+  assert.equal(screen(criteria,article('하늘빛 별빛재단 행사'),new Map()).kind,'review');
+  assert.equal(screen(criteria,article('해솔대와 해솔시 협약'),new Map()).kind,'candidate');
+  assert.equal(screen(criteria,article('해솔시 지원'),new Map()).kind,'candidate');
+});
+
+test('agency context distinguishes a district alias from university names and unrelated verb forms',async()=>{
+  const {agencyCriteria}=await import('./agency-presets');
+  const c=parseCriteria(agencyCriteria.chungnam);
+  const rows=scoreRows(c,['내포 청년 정주 대책','충남대와 공주대 총장 회의','위험을 내포한 조치','충남도와 충남대 공동 사업'].map(title=>({
+    title,source:'매체',sourceCountry:'KR',language:'ko',country:'',url:'https://example.org/article',snippet:'',publicationDatetime:'2026-12-30T01:00:00Z'
+  })),new Map(),'keyword-only',[],new Date().toISOString());
+  assert.deepEqual(rows.map(r=>r.match.kind),['review','exclude','exclude','candidate']);
+});

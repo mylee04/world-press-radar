@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { collectDomesticRss, domesticFeedCount } from './domestic-rss';
+import { collectDomesticRss, domesticFeedCount, domesticWindow } from './domestic-rss';
 
 const ago = (min:number) => new Date(Date.now() - min*60000).toISOString();
 const rss = (rows:string) => '<?xml version="1.0"?><rss><channel>'+rows+'</channel></rss>';
@@ -56,15 +56,15 @@ test('domestic RSS accepts the designated Korean local clock and only verified a
   }]);
 });
 
-test('news sitemaps use news publication time, never lastmod, and keep the newest 30 eligible rows', async () => {
+test('news sitemaps use news publication time, never lastmod, and keep the newest 50 eligible rows', async () => {
   const host='https://news.kbs.co.kr/story/';
   const xml='<urlset>'+mapEntry(host+'missing','')+mapEntry(host+'foreign',ago(1),'English')+
     mapEntry(host+'future',ago(-5))+mapEntry('https://example.org/story',ago(1))+
-    Array.from({length:35},(_,i)=>mapEntry(host+i,ago(45-i))).join('')+'</urlset>';
+    Array.from({length:55},(_,i)=>mapEntry(host+i,ago(65-i))).join('')+'</urlset>';
   const {items,feeds}=await simulate(url=>new Response(url.hostname==='news.kbs.co.kr'?xml:'<sitemapindex/>'));
   assert.equal(feeds.find(f=>f.source==='KBS')?.status,'ok');
-  assert.equal(items.length,30);
-  assert.equal(items[0].url,host+'34');
+  assert.equal(items.length,50);
+  assert.equal(items[0].url,host+'54');
   assert.equal(items.at(-1)?.url,host+'5');
   assert.ok(items.every(i=>i.source==='KBS'&&i.sourceCountry==='KR'&&!i.snippet));
 });
@@ -137,4 +137,23 @@ test('curated list templates accept only article-specific links, titles and KST 
   assert.equal(items.find(i=>i.source==='경인투데이뉴스')?.url,'https://m.ktin.net/a.html?uid=23');
   assert.ok(items.every(i=>!i.snippet&&i.publicationDatetime===new Date(kst.replace(' ','T')+':00+09:00').toISOString()));
   assert.equal(feeds.find(f=>f.source==='문화매일')?.status,'invalid_feed');
+});
+
+test('per-profile watermarks cover bursts, timestamp ties, source rotation and a failed scan',()=>{
+  const stamps=Array.from({length:171},(_,i)=>ago(i+1));
+  const batch={source:'시험',status:'ok',checkedAt:ago(0),items:stamps.slice(0,150).map((publicationDatetime,i)=>({
+    title:'기사 '+i,url:'https://example.org/'+i,source:'시험',sourceCountry:'KR',country:'',language:'ko',snippet:'',publicationDatetime
+  })),remaining:stamps.slice(150)};
+  const previous=[{source:'시험',newestAt:stamps[72]}];
+  assert.equal(domesticWindow([batch]).items.length,50);
+  const error=domesticWindow([{...batch,items:[],remaining:[],status:'timeout'}],previous);
+  assert.equal(error.feeds[0].cursor,stamps[72]);
+  batch.items[73].publicationDatetime=stamps[72];
+  const caught=domesticWindow([batch],error.feeds);
+  assert.equal(caught.items.length,74);
+  assert.equal(caught.feeds[0].gap,false);
+  const over=domesticWindow([batch],[{source:'시험',newestAt:stamps[162]}]);
+  assert.equal(over.items.length,150);
+  assert.equal(over.feeds[0].overflow,13);
+  assert.equal(domesticWindow([{...batch,items:batch.items.slice(0,10),remaining:[]}],previous).feeds[0].gap,true);
 });

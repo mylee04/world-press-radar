@@ -1,4 +1,4 @@
-import { issueKey, type Brief, type BriefWatch } from './press-briefing';
+import { firstReceipt, issueKey, type Brief, type BriefWatch } from './press-briefing';
 import { latestPrepared } from './press-schedule';
 
 export type DeliverySlot = {key:string; due:number; received?:number; state:string};
@@ -33,14 +33,12 @@ export function deliverySlots(w:BriefWatch,now:number):DeliverySlot[] {
     // A settings change must not move an existing report's original deadline.
     const expected=slots.delete(key);
     if(issue.due>now || issue.end<=now-week) continue;
-    if(!expected && report.status==='draft' && !history.some(h=>h.event==='전송 시작')) continue;
+    const at=firstReceipt(report);
+    if(!expected && !at && report.status==='draft' && !history.some(h=>h.event==='전송 시작')) continue;
     const slot:DeliverySlot={key,due:issue.due,state:status[report.status]};
-    if(report.status==='sent') {
-      const at=history.find(h=>h.event==='수신 서버 접수')?.at;
-      if(receipt(at,now) && at>=report.created) {
-        slot.received=at;
-        slot.state='수신 서버 접수';
-      }
+    if(receipt(at,now)){
+      slot.received=at;
+      slot.state='수신 서버 접수';
     }
     slots.set(key,slot);
   }

@@ -8,7 +8,10 @@ import { domesticPublishers as feeds, type Feed } from './domestic-publishers';
 export const domesticFeedCount = feeds.length;
 const maxAge = 72 * 60 * 60 * 1000;
 const maxBytes = 2 * 1024 * 1024;
-type Result = {items: Article[]; status: string};
+const minimum=50;
+const maximum=150;
+type Result = {items: Article[]; status: string; remaining?:string[]};
+type Marker = {source:string;newestAt?:string|null;cursor?:string};
 const unavailable = (status: string): Result => ({items: [], status});
 
 function tag(body: string, name: string) {
@@ -103,7 +106,10 @@ function readEntries(feed: Feed, raw: string, now: number): Result {
     });
   }
   if(listing&&!parsed)return unavailable('invalid_feed');
-  const items = [...found.values()].sort((a,b) => b.publicationDatetime.localeCompare(a.publicationDatetime)).slice(0,30);
+  const sorted = [...found.values()].sort((a,b) => b.publicationDatetime.localeCompare(a.publicationDatetime));
+  const items=sorted.slice(0,maximum);
+  // Share only timestamps beyond the upper bound, never additional article material.
+  if(sorted.length>maximum)return {items,status:'ok',remaining:sorted.slice(maximum).map(r=>r.publicationDatetime)};
   return {items, status: items.length ? 'ok' : 'empty'};
 }
 
@@ -144,7 +150,7 @@ async function readFeed(feed: Feed): Promise<Result> {
 
 type Atlas = {countries: {code: string; feeds: {url?: string; sitemapUrl?: string; enabled?: boolean}[]}[]};
 
-export async function collectDomesticRss() {
+export async function fetchDomesticFeeds() {
   const atlas: Atlas = JSON.parse(await readFile(resolve('data/rss-atlas.json'), 'utf8'));
   const kr = atlas.countries.find(c => c.code === 'KR');
   if (!kr) throw Error('국내 매체 설정을 확인하세요.');
@@ -167,9 +173,30 @@ export async function collectDomesticRss() {
     results[n]=await readFeed(feeds[n]);
     checked[n]=new Date().toISOString();
   }));
-  return {
-    items: results.flatMap(result => result.items),
-    feeds: feeds.map(({source},n) => ({source, country:'KR', status:results[n].status, count:results[n].items.length,
-      checkedAt:checked[n], newestAt:results[n].items[0]?.publicationDatetime??null})),
-  };
+  return feeds.map(({source},n)=>({source,checkedAt:checked[n],...results[n]}));
+}
+
+// Keep cursors on the watch. Two profiles can share the HTTP fetch, but start at
+// different times. A failed feed must never erase the last successful boundary.
+export function domesticWindow(results:Awaited<ReturnType<typeof fetchDomesticFeeds>>,prior:Marker[]=[]){
+  const previous=new Map(prior.map(f=>[f.source,f.cursor||f.newestAt]));
+  const items:Article[]=[];
+  const feeds=results.map(({source,status,checkedAt,items:available,remaining=[]})=>{
+    const last=previous.get(source);
+    const newestAt=available[0]?.publicationDatetime??null;
+    const cursor=newestAt&&(!last||newestAt>last)?newestAt:last??undefined;
+    const limit=last?Math.max(minimum,available.filter(a=>a.publicationDatetime>=last).length):minimum;
+    const rows=available.slice(0,limit);
+    items.push(...rows);
+    // The source may have rotated its own listing before the prior boundary.
+    const overflow=last?remaining.filter(t=>t>=last).length:0;
+    const oldest=remaining.at(-1)??available.at(-1)?.publicationDatetime;
+    const gap=!!(last&&oldest&&oldest>last);
+    return {source,country:'KR',status,count:rows.length,checkedAt,newestAt,cursor,overflow,gap};
+  });
+  return {items,feeds};
+}
+
+export async function collectDomesticRss(){
+  return domesticWindow(await fetchDomesticFeeds());
 }

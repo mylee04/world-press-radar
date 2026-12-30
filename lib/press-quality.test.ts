@@ -9,8 +9,8 @@ import { test } from 'node:test';
 import type { BriefWatch } from './press-briefing';
 import type { Screened } from './press-match';
 import { expireEvidence, lookupEvidence, observe, webKey, type EvidenceResult } from './press-observation';
-import { compare, evidenceKeys, liveInput, period, qualityCsv, type EvaluationInput } from './press-quality';
-import { parseReference, type ReferenceRow } from './press-reference';
+import { batchCsv, compare, evidenceKeys, liveInput, period, qualityCsv, type EvaluationInput } from './press-quality';
+import { parseReference, parseObserved, parseReceipts, type ReferenceRow } from './press-reference';
 import { pressRequest } from './press-service';
 
 const agency='가상기관', source='예시신문';
@@ -176,4 +176,40 @@ test('the observed RSS scheme difference matches only the verified publisher pat
   assert.equal(webKey('a','http://'+url),(await evidenceKeys('a',[{...ref(1),id:'https://'+url}]))[0]);
   assert.notEqual(webKey('a','http://example.org/story'),webKey('a','https://example.org/story'));
   assert.notEqual(webKey('a','http://'+url),webKey('a','https://'+url+'3'));
+});
+
+test('a 10 working-day trial counts absent days and rejects late schedule substitutions',()=>{
+  const interval=period('2027-01-01','2027-01-15');
+  const t=interval.start+3*day, due=t+6.5*3600000;
+  const sample={...ref(1,true,t),source:'충청뉴스'};
+  const input=fixture({...interval,trial:'chungnam',now:interval.end,gold:[sample],
+    observations:[{...observed(1,true,t+123),published:t,source:sample.source}],
+    slots:[{key:'정시',due,received:due,state:'접수'},{key:'다른 시각',due:due+day+3600000,received:due+day,state:'접수'}],
+    corrections:[{key:'1',requested:due,received:due+600000},{key:'2',requested:due}]});
+  const result=compare(input);
+  assert.equal(result.trial?.required,31);
+  assert.equal(result.trial?.missing.length,30);
+  assert.deepEqual([result.delivery.total,result.delivery.missing,result.ontime.label],[10,9,'10.0%']);
+  assert.equal(result.trial?.sampled,1);
+  assert.deepEqual(result.corrections.map(c=>c.state),['10분 이내','10분 경과 · 미접수']);
+  assert.match(qualityCsv(result),/R26BK01876473/);
+  const merged=compare({...input,observations:parseObserved(batchCsv(result,'observed')),slots:parseReceipts(batchCsv(result,'receipts'))});
+  assert.deepEqual(merged.ontime,result.ontime);
+  assert.equal(merged.total.tp,1);
+  assert.throws(()=>compare({...input,trial:'gunpo'}),/지정 매체/);
+  assert.throws(()=>compare({...input,slots:[...input.slots,{key:'중복',due,state:'미확인'}]}),/같은 시각/);
+});
+
+test('holiday makeup days, individual article protocol aliases and distinct story IDs',()=>{
+  const interval=period('2027-02-05','2027-02-10');
+  const result=compare(fixture({...interval,trial:'gunpo',now:interval.end,gold:[{...ref(1,true,interval.start),source:'중부일보'}]}));
+  assert.equal(result.trial?.required,36);
+  assert.equal(result.delivery.total,2);
+  assert.equal(result.delivery.rows[0].due,interval.start+7*3600000);
+  for(const site of ['ccnnews','chungnamilbo']){
+    const path='://www.'+site+'.co.kr/news/articleView.html?idxno=420263';
+    assert.equal(webKey('abc','http'+path),webKey('abc','https'+path));
+    assert.notEqual(webKey('abc','http'+path+'&page=2'),webKey('abc','https'+path));
+    assert.notEqual(webKey('abc','http'+path),webKey('xyz','https'+path));
+  }
 });

@@ -123,3 +123,16 @@ test('demo and file mode cannot imply active scheduling, delivery or current sou
     assert.doesNotMatch(messages(i),/마감 경과|수신처 미등록|자동 선별과 서버/);
   }
 });
+
+test('the ten-minute correction target does not move the original delivery deadline',()=>{
+  const i=input();
+  const brief=i.board!.selected!;
+  i.board!.cards[0].originalReceivedAt=now;
+  brief.original={receivedAt:now,approvedAt:now-1000,reviewer:'검수',target};
+  brief.corrections=[{requestedAt:issue.due,reason:'정정',by:'담당자'}];
+  assert.doesNotMatch(messages(i,issue.due+600000),/마감 후 미승인|수정 요청 후/);
+  assert.match(messages(i,issue.due+600001),/수정 요청 후 10분/);
+  brief.status='queued';
+  brief.dispatchAt=issue.due+600001;
+  assert.doesNotMatch(messages(i,issue.due+600002),/예약 시각이 지났습니다/);
+});

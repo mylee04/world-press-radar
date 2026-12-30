@@ -41,12 +41,18 @@ export function expireEvidence(file:string,now:number){
 // A later editorial decision or a new model run must not improve the historical prediction.
 export function observe(file:string,w:BriefWatch,batch:Screened[]|null,now:number){
   const data=read(file,now);
-  let invalid=0;
+  let invalid=0,fresh=0;
   for(const row of batch??[]){
     const {source,url,publicationDatetime}=row.article;
     const published=Date.parse(publicationDatetime);
     if(!Number.isFinite(published)||!source||!qualityUrl(url)){invalid++;continue;}
     const key=webKey(w.id,url);
+    if(!data.articles[key] && /^http:\/\/www\.(ccnnews|chungnamilbo)\.co\.kr\//.test(url)&&qualityUrl(url).startsWith('https:')){
+      // Preserve the original classification when upgrading a pre-normalization ledger.
+      const legacy=createHash('sha256').update(w.id+'\n'+qualityUrl(url).replace(/^https:/,'http:')).digest('hex');
+      if(data.articles[legacy]){data.articles[key]=data.articles[legacy];delete data.articles[legacy];}
+    }
+    if(!data.articles[key])fresh++;
     data.articles[key]??={published,collected:now,source,choice:row.match.kind,model:row.model,rule:row.rule};
   }
   const keys=Object.keys(data.articles);
@@ -56,6 +62,7 @@ export function observe(file:string,w:BriefWatch,batch:Screened[]|null,now:numbe
   }
   data.scans.push({at:now,partial:!!batch&&!!w.scan?.partial,error:!batch,invalid});
   write(file,data);
+  return fresh;
 }
 export function lookupEvidence(file:string,w:BriefWatch,keys:string[],now:number){
   if(!Array.isArray(keys)||keys.length>5000||keys.some(k=>typeof k!=='string'||!/^[0-9a-f]{64}$/.test(k)))
@@ -69,6 +76,9 @@ export function lookupEvidence(file:string,w:BriefWatch,keys:string[],now:number
     completed:ok.map(r=>r.at),total:Object.keys(data.articles).length,successes:ok.length,partial:ok.filter(r=>r.partial).length,
     errors:data.scans.length-ok.length,invalid:ok.reduce((n,r)=>n+r.invalid,0),truncated:!!data.truncated,
     activeSince:w.desk?.schedule.enabled&&w.auto?w.desk.since:undefined,
+    corrections:(w.desk?.reports??[]).flatMap(b=>(b.corrections??[]).map((c,i)=>({
+      key:b.key+' 수정 '+(i+1),requested:c.requestedAt,received:c.receivedAt,
+    }))),
     slots:deliverySlots(w,now)};
 }
 export type EvidenceResult=ReturnType<typeof lookupEvidence>;

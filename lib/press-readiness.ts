@@ -61,7 +61,7 @@ function scheduleReview(board:NonNullable<ReadinessInput['board']>, now:number) 
       const key=issueKey(issue);
       const card=cards.find(c=>c.key===key);
       if (!card) missing.push(issue);
-      else if (card.status==='draft' && (selected?.key===key ? selected.issue.due : issue.due)<=now)
+      else if (card.status==='draft' && !card.originalReceivedAt && (selected?.key===key ? selected.issue.due : issue.due)<=now)
         lateDrafts.push(issue);
       issue=latestPrepared(schedule,issue.prepare-1);
     }
@@ -128,7 +128,10 @@ export function pressReadiness({watch,board,local,demo}:ReadinessInput, currentT
       add('review','한국어 요약 '+(summaries.total-summaries.written)+'건을 작성하거나 검수해 반영하세요.');
     if (b.status==='draft' || !b.approvedAt || !b.basis.trim() || !b.reviewer.trim())
       add('review','검수자와 제공 근거를 기록하고 원문·권한을 확인한 뒤 승인하세요.');
-    if (b.status==='queued' && now-b.issue.due>=grace)
+    const correction=b.corrections?.at(-1);
+    if (correction && !correction.receivedAt && now-correction.requestedAt>10*minute)
+      add('critical','수정 요청 후 10분이 지났습니다. 수정본의 재검수와 재접수 여부를 확인하세요.');
+    if (b.status==='queued' && now-(b.dispatchAt??b.issue.due)>=grace)
       add('critical','예약 시각이 지났습니다. 새로고침 후 전송 이력을 확인하세요.');
     if (b.status==='sending' && now-(b.history.at(-1)?.at??b.issue.due)>=grace)
       add('critical','전송 처리 결과가 지연되고 있습니다. 접수 여부부터 확인하세요.');

@@ -1,10 +1,10 @@
-export type Schedule = { morning: string; evening: string; lead: number; weekdays: boolean; enabled: boolean };
+export type Schedule = { morning: string; evening: string; lead: number; weekdays: boolean; enabled: boolean; daily?:boolean; holidays?:string[] };
 export const defaultSchedule: Schedule = {
   morning: '08:00', evening: '18:00', lead: 30, weekdays: true, enabled: false,
 };
 
 type Edition = '조간' | '석간';
-export type Issue = {day: string; edition: Edition; start: number; end: number; due: number; prepare: number};
+export type Issue = {day: string; edition: Edition; start: number; end: number; due: number; prepare: number; daily?:boolean};
 
 const minute = 60_000;
 const dayMs = 1440 * minute;
@@ -16,17 +16,22 @@ function minutes(clock: string) {
 
 export function parseSchedule(value: unknown): Schedule {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('발행 일정을 확인하세요.');
-  const {morning,evening,lead,weekdays,enabled} = value as Schedule;
+  const {morning,evening,lead,weekdays,enabled,daily,holidays} = value as Schedule;
   if (typeof morning !== 'string' || !/^(0\d|1[01]):[0-5]\d$/.test(morning))
     throw Error('조간 마감 시각은 00:00부터 11:59까지 입력하세요.');
   if (typeof evening !== 'string' || !/^(1[2-9]|2[0-3]):[0-5]\d$/.test(evening))
     throw Error('석간 마감 시각은 12:00부터 23:59까지 입력하세요.');
   if (!Number.isInteger(lead) || lead < 0 || lead > 180)
     throw Error('초안 준비 시간은 0분에서 180분 사이의 정수로 입력하세요.');
+  if (daily!==undefined && typeof daily!=='boolean') throw Error('하루 발행 횟수를 확인하세요.');
+  if (holidays!==undefined && (!Array.isArray(holidays) || holidays.length>366 ||
+      holidays.some(day=>typeof day!=='string' || !/^\d{4}-\d{2}-\d{2}$/.test(day) || dayLabel(Date.parse(day+'T00:00:00Z'))!==day)))
+    throw Error('휴무일은 YYYY-MM-DD 형식으로 최대 366일까지 입력하세요.');
   const gap = minutes(evening) - minutes(morning);
-  if (lead >= Math.min(gap,1440-gap)) throw Error('초안 준비 시간은 두 마감 시각 사이의 간격보다 짧아야 합니다.');
+  if (!daily && lead >= Math.min(gap,1440-gap)) throw Error('초안 준비 시간은 두 마감 시각 사이의 간격보다 짧아야 합니다.');
   if (typeof weekdays !== 'boolean' || typeof enabled !== 'boolean') throw Error('평일 발행과 자동 준비 설정을 확인하세요.');
-  return {morning,evening,lead,weekdays,enabled};
+  return {morning,evening,lead,weekdays,enabled,...(daily?{daily:true}:{}),
+    ...(holidays?.length?{holidays:[...new Set(holidays)].sort()}:{})};
 }
 
 // Represent the KST calendar date as a UTC midnight so the host time zone never affects day arithmetic.
@@ -39,7 +44,7 @@ function dayLabel(calendar: number) {
 
 function active(s: Schedule, calendar: number) {
   const weekday = new Date(calendar).getUTCDay();
-  return !s.weekdays || (weekday >= 1 && weekday <= 5);
+  return (!s.weekdays || (weekday >= 1 && weekday <= 5)) && !s.holidays?.includes(dayLabel(calendar));
 }
 
 function issue(s: Schedule, calendar: number, edition: Edition): Issue {
@@ -49,10 +54,14 @@ function issue(s: Schedule, calendar: number, edition: Edition): Issue {
   const due = edition === '조간' ? morning : evening;
   const lead = s.lead * minute;
   const end = due - lead;
-  // A Monday morning issue includes the weekend, starting at Friday evening's preparation cutoff.
-  const previousDays = s.weekdays && new Date(calendar).getUTCDay() === 1 ? 3 : 1;
-  const previousDue = edition === '조간' ? evening - previousDays * dayMs : morning;
-  return {day,edition,start:previousDue - lead,end,due,prepare:end};
+  // Start at the prior active edition's cutoff, so a break never loses articles.
+  let previousDue=morning;
+  if(edition==='조간'){
+    let previous=calendar-dayMs;
+    while(!active(s,previous))previous-=dayMs;
+    previousDue=previous-kstOffset+minutes(s.daily?s.morning:s.evening)*minute;
+  }
+  return {day,edition,start:previousDue-lead,end,due,prepare:end,...(s.daily?{daily:true}:{})};
 }
 
 export function issueFor(s: Schedule, day: string, edition: Edition): Issue {
@@ -61,7 +70,8 @@ export function issueFor(s: Schedule, day: string, edition: Edition): Issue {
   const calendar = Date.parse(day + 'T00:00:00Z');
   if (dayLabel(calendar) !== day) throw Error('발행 기준일을 확인하세요.');
   if (edition !== '조간' && edition !== '석간') throw Error('조간 또는 석간을 선택하세요.');
-  if (!active(schedule,calendar)) throw Error('평일 발행 설정에서는 주말을 선택할 수 없습니다.');
+  if (schedule.daily && edition==='석간') throw Error('하루 한 번 발행하는 일정은 조간 합본만 선택할 수 있습니다.');
+  if (!active(schedule,calendar)) throw Error('이 날짜는 발행하지 않습니다. 다음 발행일에 기사를 합산합니다.');
   return issue(schedule,calendar,edition);
 }
 
@@ -71,8 +81,10 @@ function nearby(s: Schedule, now: number, next: boolean): Issue {
   if (!Number.isFinite(now)) throw Error('조회 시각을 확인하세요.');
   const reference = next ? now : now + schedule.lead * minute;
   let calendar = Math.floor((reference + kstOffset) / dayMs) * dayMs;
-  const editions: Edition[] = next ? ['조간','석간'] : ['석간','조간'];
-  for (let i = 0; i <= 3; i++, calendar += next ? dayMs : -dayMs) {
+  const editions: Edition[] = schedule.daily ? ['조간'] : next ? ['조간','석간'] : ['석간','조간'];
+  // Even when only weekdays are active, each three-day span has a weekday.
+  const bound=3*((schedule.holidays?.length??0)+1);
+  for (let i = 0; i <= bound; i++, calendar += next ? dayMs : -dayMs) {
     if (!active(schedule,calendar)) continue;
     for (const edition of editions) {
       const candidate = issue(schedule,calendar,edition);
