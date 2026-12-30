@@ -1,6 +1,6 @@
 import { agencies, trialCalendar } from './agency-trial';
 import type { AgencyId } from './agency-presets';
-import { qualityUrl } from './press-quality-key';
+import { evidenceIdentity } from './press-quality-key';
 import { kst } from './foreign-monitor';
 import { csvCell } from './press-match';
 import { punctuality, type DeliverySlot } from './press-punctuality';
@@ -89,7 +89,7 @@ export async function evidenceKeys(profile:string,refs:ReferenceRow[]){
   if(!refs.length||refs.length>5000||refs.some(r=>r.kind!=='web'))throw Error('운영 프로필은 웹 정답 기사 1~5,000건만 대조합니다. 지면·방송은 별도 수집대장을 이용하세요.');
   const encoder=new TextEncoder();
   return Promise.all(refs.map(async r=>{
-    const bytes=await crypto.subtle.digest('SHA-256',encoder.encode(profile+'\n'+qualityUrl(r.id)));
+    const bytes=await crypto.subtle.digest('SHA-256',encoder.encode(profile+'\n'+evidenceIdentity(r.id)));
     return Array.from(new Uint8Array(bytes),v=>v.toString(16).padStart(2,'0')).join('');
   }));
 }

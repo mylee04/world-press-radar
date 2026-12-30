@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { qualityUrl } from './press-quality-key';
+import { evidenceIdentity, qualityUrl } from './press-quality-key';
 import type { Screened } from './press-match';
 import type { BriefWatch } from './press-briefing';
 import { deliverySlots } from './press-punctuality';
@@ -11,7 +11,7 @@ type Evidence={published:number; collected:number; source:string; choice:Screene
 type Run={at:number; partial:boolean; error:boolean; invalid:number};
 type Log={articles:Record<string,Evidence>; scans:Run[]; truncated?:number};
 export function webKey(profile:string,url:string) {
-  return createHash('sha256').update(profile+'\n'+qualityUrl(url)).digest('hex');
+  return createHash('sha256').update(profile+'\n'+evidenceIdentity(url)).digest('hex');
 }
 function read(file:string,now:number):Log {
   let data:Log;

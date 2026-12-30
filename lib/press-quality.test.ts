@@ -213,3 +213,22 @@ test('holiday makeup days, individual article protocol aliases and distinct stor
     assert.notEqual(webKey('abc','http'+path),webKey('xyz','https'+path));
   }
 });
+
+test('verified HTTP feed IDs resolve from HTTPS references without losing the original ledger key',async()=>{
+  const {createHash}=await import('node:crypto');
+  for(const host of ['daejeontoday.com','smaeil.com','seoulilbo.com','jeonmae.co.kr']){
+    const base='://www.'+host+'/news/articleView.html?idxno=761063';
+    const http='http'+base,https='https'+base;
+    const existing=createHash('sha256').update('abc\n'+http).digest('hex');
+    assert.equal(webKey('abc',https),existing);
+    assert.equal(webKey('abc',http),existing);
+    assert.deepEqual(await evidenceKeys('abc',[{...ref(1),id:https}]),[existing]);
+    const prefix='기관,매체유형,매체명,발행시각,기사ID,관련여부\n';
+    const row=(url:string)=>'시범,웹,매체,2027-01-04 05:05,'+url+',관련';
+    assert.equal(parseReference(prefix+row(http))[0].id,https);
+    assert.throws(()=>parseReference(prefix+row(http)+'\n'+row(https)),/중복/);
+    for(const changed of [https+'1',https+'&page=2',https.replace('/news/','/other/'),https.replace(host,host+'.example.org')])
+      assert.notEqual(webKey('abc',changed),existing);
+    assert.notEqual(webKey('def',https),existing);
+  }
+});
