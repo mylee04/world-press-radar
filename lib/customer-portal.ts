@@ -317,7 +317,14 @@ export async function validateCustomerPortalToken(token: string): Promise<{
     });
 
     if (response.ok) {
-      return { ok: true, status: 200 };
+      const session = await response.json().catch(() => null);
+      if (session?.authenticated === true) return { ok: true, status: 200 };
+      return { ok: false, status: 502, message: '로그인 확인 응답을 읽을 수 없습니다. 다시 시도해 주세요.' };
+    }
+    if (response.status === 429) {
+      const wait = Number(response.headers.get('retry-after'));
+      return { ok: false, status: 429, message: '요청이 많습니다. ' +
+        (Number.isInteger(wait) && wait > 0 ? wait+'초 후' : '잠시 후')+' 다시 시도해 주세요.' };
     }
 
     if (response.status === 401 || response.status === 403) {
@@ -401,7 +408,8 @@ export async function proxyCustomerApiRequest(
     headers: buildPortalProxyHeaders(upstreamResponse.headers),
   });
 
-  if (upstreamResponse.status === 401 || upstreamResponse.status === 403) {
+  // An authenticated viewer may be denied a single action without losing the session.
+  if (upstreamResponse.status === 401) {
     clearCustomerPortalSession(response);
   }
 

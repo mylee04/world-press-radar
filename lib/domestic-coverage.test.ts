@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { agenciesFor, allTenderNames, coverageRows, coverageCsv, collectionLabel, requiredNames } from './domestic-coverage';
+import { agenciesFor, allTenderNames, coverageRows, coverageCsv, collectionLabel, needsCollectionCheck, requiredNames } from './domestic-coverage';
 import { brandKey, domesticPublishers, regionalCount, regions } from './domestic-publishers';
 import { tenders } from "./domestic-tenders";
 
@@ -56,4 +56,18 @@ test('combined tender review keeps separate legal and editorial names out of exa
   assert.equal(weekly.publisher,undefined);
   assert.equal(unknown.followup,undefined);
   assert.ok(coverageCsv([alias]).includes('법인명과 제호'));
+});
+
+test('collection checks and CSV identify gaps even when the feed returned titles',()=>{
+  const common={country:'KR',status:'ok'};
+  const rows=coverageRows(['경기신문','KBS','SBS','부산신문','가상미등록'],{at:'2026-12-31T00:00:00Z',feeds:[
+    {...common,source:'경기신문',count:30,gap:true},
+    {...common,source:'KBS',count:300,overflow:21},
+    {...common,source:'SBS',count:0},
+    {...common,source:'부산신문',count:6},
+  ]});
+  assert.deepEqual(rows.map(needsCollectionCheck),[true,true,true,false,false]);
+  const csv=coverageCsv(rows);
+  assert.match(csv,/제목 30건 · 누락 가능/);
+  assert.match(csv,/제목 300건 · 상한 초과 21건/);
 });

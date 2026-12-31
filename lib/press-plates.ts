@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { ClipPage } from './press-ebook';
 import type { BriefWatch, Plates } from './press-briefing';
 import { makeClipProject, parseClipProject } from './press-clipping';
 import { plateBytes } from './press-limits';
@@ -23,11 +24,22 @@ export function preparePlates(project:unknown){
   }};
 }
 
-export function readPlates(directory:string,ref?:Plates){
+// Reopening a book still checks its entire file on every read. Remember only
+// validated digests, never image bytes, titles or references to returned objects.
+const validated = new Set<string>();
+export function readPlates(directory:string,ref?:Plates):ClipPage[]{
   if(!ref)return [];
   try {
     const text=readFileSync(filename(directory,ref.id),'utf8');
-    if(digest(text)===ref.sha256)return parseClipProject(text);
+    if(digest(text)!==ref.sha256)throw Error();
+    if(validated.has(ref.sha256))return JSON.parse(text).clips;
+    const clips=parseClipProject(text);
+    // Only canonical projects can take the fast path without normalization.
+    if(JSON.stringify({version:1,clips})===text){
+      if(validated.size>=32)validated.delete(validated.values().next().value!);
+      validated.add(ref.sha256);
+    }
+    return clips;
   }catch{}
   throw Error('지면 편집본을 확인할 수 없습니다. 파일을 다시 연결하세요.');
 }

@@ -1,3 +1,4 @@
+import type { Browser, Page } from 'playwright';
 import type { BookReport, ClipPage } from './press-ebook';
 import { makeClipProject } from './press-clipping';
 
@@ -65,18 +66,19 @@ function markup(report: BookReport, clips: ClipPage[]) {
     ${articles}${plates}</body></html>`;
 }
 
-// Dispatches can coincide at a morning deadline. Keep only two browsers active
-// and expire queued work before the scheduler's uncertain-delivery cutoff.
+// Two workers, each with a private browser. Only consecutive jobs share a
+// process. Every report gets a fresh offline context with no prior page state.
+type Worker = { browser?: Browser };
 let active = 0;
-const pending = new Set<() => void>();
-async function acquire() {
+const pending = new Set<(worker:Worker) => void>();
+async function acquire():Promise<Worker> {
   if (active < 2) {
     active++;
-    return;
+    return {};
   }
-  if (pending.size >= 10) throw Error('PDF 생성 대기 건수가 많습니다. 잠시 후 다시 시도하세요.');
-  await new Promise<void>((resolve, reject) => {
-    const next = () => { clearTimeout(timer); resolve(); };
+  if (pending.size >= 18) throw Error('PDF 생성 대기 건수가 많습니다. 잠시 후 다시 시도하세요.');
+  return new Promise<Worker>((resolve, reject) => {
+    const next = (worker:Worker) => { clearTimeout(timer); resolve(worker); };
     const timer = setTimeout(() => {
       pending.delete(next);
       reject(Error('PDF 생성 대기 시간이 초과되었습니다.'));
@@ -85,15 +87,34 @@ async function acquire() {
   });
 }
 
-async function render(report: BookReport, html: string) {
+// A browser exit acknowledgement may be delayed even after the process exits.
+// It must not hold a finished document or leave a worker permanently occupied.
+async function closeWorker(worker:Worker){
+  const browser=worker.browser;
+  worker.browser=undefined;
+  if(!browser)return;
+  let timer:ReturnType<typeof setTimeout>|undefined;
+  try{
+    await Promise.race([
+      browser.close().catch(()=>{}),
+      new Promise<void>(done=>{timer=setTimeout(done,4000);}),
+    ]);
+  }finally{clearTimeout(timer);}
+}
+
+async function render(worker:Worker,report: BookReport, html: string) {
   const { chromium } = await import('playwright');
   const launch = {headless:true, timeout:10_000};
-  const browser = await chromium.launch({...launch, channel:'chrome'}).catch(() => chromium.launch(launch));
+  if (!worker.browser?.isConnected()) {
+    worker.browser=await chromium.launch({...launch, channel:'chrome'}).catch(() => chromium.launch(launch));
+  }
+  const browser=worker.browser;
+  let page:Page|undefined;
   const timer = setTimeout(() => {
     void browser.close({reason:'PDF 생성 시간 초과'}).catch(() => {});
   }, 25_000);
   try {
-    const page = await browser.newPage({
+    page = await browser.newPage({
       javaScriptEnabled:false, offline:true, serviceWorkers:'block', locale:'ko-KR',
       viewport:{width:657, height:970},
     });
@@ -116,20 +137,30 @@ async function render(report: BookReport, html: string) {
         <span>${escape(report.created)}</span><b><span class="pageNumber"></span> / <span class="totalPages"></span></b></div>`,
     });
   } finally {
-    clearTimeout(timer);
-    await browser.close();
+    try {
+      // newPage creates an isolated context. Wait for its disposal before handing off.
+      await page?.context().close();
+    } finally {
+      clearTimeout(timer);
+    }
   }
 }
 
 export async function pressPdf(report: BookReport, clips: ClipPage[] = []): Promise<Uint8Array> {
-  await acquire();
+  const worker=await acquire();
   try {
-    return await render(report, markup(report, clips));
+    return await render(worker,report,markup(report,clips));
+  } catch(error) {
+    await closeWorker(worker);
+    throw error;
   } finally {
     const next = pending.values().next().value;
     if (next) {
       pending.delete(next);
-      next();
-    } else active--;
+      next(worker);
+    } else {
+      await closeWorker(worker);
+      active--;
+    }
   }
 }

@@ -30,10 +30,15 @@ export function coverageRows(names:string[],observation?:Observation|null):Cover
   });
 }
 
+export function needsCollectionCheck({publisher,check}:CoverageRow) {
+  return !!publisher && (!check || check.status!=='ok' || !check.count || !!check.gap || !!check.overflow);
+}
+
 export function collectionLabel({publisher,check}:CoverageRow){
   if(!publisher)return '미등록';
   if(!check)return '확인 기록 없음';
-  if(check.status==='ok'&&check.count>0)return '제목 '+check.count+'건';
+  if(check.status==='ok'&&check.count>0)return '제목 '+check.count+'건'+
+    (check.gap?' · 누락 가능':'')+(check.overflow?' · 상한 초과 '+check.overflow+'건':'');
   if(check.status==='disabled')return '중지';
   if(check.status==='empty'||check.status==='ok')return '최근 제목 없음';
   if(check.status==='timeout')return '시간 초과';

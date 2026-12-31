@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, type ReactNode, useContext, useEffect, useState } from 'react';
+import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 
 type CustomerAccessContextValue = {
   hasToken: boolean;
@@ -21,9 +21,10 @@ type AccessStatusResponse = {
 
 const CustomerAccessContext = createContext<CustomerAccessContextValue | null>(null);
 
-async function readAccessStatus(): Promise<AccessStatusResponse> {
-  const response = await fetch('/api/customer-access', {
+async function readAccessStatus(signal: AbortSignal): Promise<AccessStatusResponse> {
+  const response = await fetch('/api/customer-access/', {
     cache: 'no-store',
+    signal,
     credentials: 'same-origin',
   });
 
@@ -41,23 +42,41 @@ export function CustomerAccessProvider({ children }: Readonly<{ children: ReactN
   const [authError, setAuthError] = useState<string | null>(null);
   const [savePending, setSavePending] = useState(false);
 
+  const checking = useRef<AbortController | null>(null);
+
   const refreshAccess = async () => {
+    checking.current?.abort();
+    const check = new AbortController();
+    checking.current = check;
+    const timer = window.setTimeout(() => check.abort(), 10000);
     try {
-      const payload = await readAccessStatus();
-      setHasToken(Boolean(payload.hasToken));
+      const payload = await readAccessStatus(check.signal);
+      if (checking.current !== check) return;
+      setHasToken(payload.hasToken === true);
       setApiConfigured(Boolean(payload.apiConfigured));
       setAuthError(payload.error || null);
     } catch (error: unknown) {
+      if (checking.current !== check) return;
       setHasToken(false);
       setApiConfigured(false);
       setAuthError(error instanceof Error ? error.message : 'Failed to read customer access status.');
     } finally {
-      setIsReady(true);
+      clearTimeout(timer);
+      if (checking.current === check) {
+        checking.current = null;
+        setIsReady(true);
+      }
     }
   };
 
+  function stopChecking() {
+    checking.current?.abort();
+    checking.current = null;
+  }
+
   useEffect(() => {
     void refreshAccess();
+    return stopChecking;
   }, []);
 
   const saveToken = async (value: string): Promise<boolean> => {
@@ -67,12 +86,14 @@ export function CustomerAccessProvider({ children }: Readonly<{ children: ReactN
       return false;
     }
 
+    stopChecking();
     setSavePending(true);
     setAuthError(null);
 
     try {
-      const response = await fetch('/api/customer-access', {
+      const response = await fetch('/api/customer-access/', {
         method: 'POST',
+        signal: AbortSignal.timeout(35000),
         cache: 'no-store',
         credentials: 'same-origin',
         headers: {
@@ -82,10 +103,11 @@ export function CustomerAccessProvider({ children }: Readonly<{ children: ReactN
       });
 
       const payload = (await response.json().catch(() => null)) as AccessStatusResponse | null;
-      setApiConfigured(Boolean(payload?.apiConfigured));
-      setHasToken(Boolean(payload?.hasToken) && response.ok);
+      if (typeof payload?.apiConfigured === 'boolean') setApiConfigured(payload.apiConfigured);
+      const accepted = response.ok && payload?.hasToken === true;
+      setHasToken(accepted);
 
-      if (!response.ok) {
+      if (!accepted) {
         setAuthError(payload?.error || `${response.status} ${response.statusText}`);
         return false;
       }
@@ -103,13 +125,17 @@ export function CustomerAccessProvider({ children }: Readonly<{ children: ReactN
   };
 
   const clearToken = async (): Promise<void> => {
+    stopChecking();
     setSavePending(true);
     try {
-      await fetch('/api/customer-access', {
+      const response = await fetch('/api/customer-access/', {
         method: 'DELETE',
+        signal: AbortSignal.timeout(10000),
         cache: 'no-store',
         credentials: 'same-origin',
       });
+      const payload = await response.json().catch(() => null) as AccessStatusResponse | null;
+      if (!response.ok || payload?.hasToken !== false) throw new Error('Logout could not be confirmed.');
       setHasToken(false);
       setAuthError(null);
     } catch (error: unknown) {

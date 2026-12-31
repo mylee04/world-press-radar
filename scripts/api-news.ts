@@ -70,6 +70,7 @@ type ApiPolicyRole = 'read' | 'admin';
 
 type ApiAuthPolicy = {
   pressAccess?: PressAccess;
+  requestsPerMinute?: number;
   token: string;
   tokenHash: string;
   tenant: string | null;
@@ -226,6 +227,7 @@ function parseTokenPolicies(): ApiAuthPolicy[] {
           tokenHash: createHash('sha256').update(token).digest('hex'),
           tenant: String(((item as { tenant?: unknown }).tenant ?? '').toString().trim()) || null,
           roles,
+          requestsPerMinute: requestLimit((item as { requestsPerMinute?: unknown }).requestsPerMinute),
           pressAccess: parsePressAccess((item as { pressAccess?: unknown }).pressAccess),
           allowedCountries: normalizePolicyFilterValue((item as { allowedCountries?: unknown }).allowedCountries),
           allowedSources: normalizePolicyFilterValue((item as { allowedSources?: unknown }).allowedSources),
@@ -272,10 +274,11 @@ if (!tokenPolicies.length && allowPublicReadOnly) {
   console.warn('[api-news] starting in public read-only mode without bearer tokens.');
 }
 
-const rateLimitPerMinute = Math.max(
-  1,
-  Math.min(10000, Number.parseInt(process.env.NEWS_API_RATE_LIMIT_PER_MINUTE || '120', 10) || 120)
-);
+function requestLimit(value: unknown): number | undefined {
+  const n = Number(value);
+  return Number.isSafeInteger(n) && n > 0 ? Math.min(10_000,n) : undefined;
+}
+const rateLimitPerMinute = requestLimit(process.env.NEWS_API_RATE_LIMIT_PER_MINUTE);
 const rateLimitBlockSeconds = Math.max(
   1,
   Math.min(600, Number.parseInt(process.env.NEWS_API_RATE_LIMIT_BLOCK_SECONDS || '30', 10) || 30)
@@ -383,12 +386,13 @@ function checkRateLimit(key: string, limit: number): ApiRateLimitDecision {
     return { limited: false, remaining: Math.max(0, limit - current.requestCount), limit };
   }
 
-  current.blockedUntil = now + rateLimitBlockSeconds * 1000;
+  // A retry before the window resets would put the caller back in the cooldown.
+  current.blockedUntil = Math.max(current.windowStart + rateLimitWindowMs, now + rateLimitBlockSeconds * 1000);
   apiRateCounters.set(key, current);
   return {
     limited: true,
     reason: 'rate_limit_exceeded',
-    retryAfterSeconds: rateLimitBlockSeconds,
+    retryAfterSeconds: Math.ceil((current.blockedUntil - now) / 1000),
     remaining: 0,
     limit
   };
@@ -1502,7 +1506,8 @@ const server = createServer(async (req: IncomingMessage, res: ServerResponse) =>
         : getApiRateLimitKey(req, context.tokenHash),
       isPublicReadContext
         ? publicReadRateLimitPerMinute
-        : Math.max(1, Math.min(5000, policy?.maxLimit ?? rateLimitPerMinute))
+        // Keep legacy account ceilings when no independent request limit is configured.
+        : policy?.requestsPerMinute ?? rateLimitPerMinute ?? policy?.maxLimit ?? 120
     )
     : undefined;
 
@@ -1532,7 +1537,9 @@ const server = createServer(async (req: IncomingMessage, res: ServerResponse) =>
       jsonResponse(
         {
           error: 'rate_limited',
-          message: 'Too many requests. Please retry after a short wait.'
+          message: path === '/api/press'
+            ? '이 계정의 요청이 많습니다. '+rateLimitDecision.retryAfterSeconds+'초 후 다시 시도해 주세요.'
+            : 'Too many requests. Please retry after a short wait.'
         },
         429
       ),

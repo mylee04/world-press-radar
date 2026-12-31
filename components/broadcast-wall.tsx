@@ -192,6 +192,7 @@ export function BroadcastWall() {
   const [notice,setNotice]=useState('');
   const wall=useRef<HTMLElement>(null);
   const [players]=useState(()=>new Map<string,Player>());
+  const restoring=selected.length===0;
   const maxed=selected.length>=maxStations;
   useEffect(()=>{
     let timer:number|undefined;
@@ -210,7 +211,12 @@ export function BroadcastWall() {
         const response=await fetch(withBasePath('/monitor/live/status/')!,{
           signal:AbortSignal.any([request.signal,AbortSignal.timeout(12000)]),
         });
-        if (response.status===204) { disabled=true;return; }
+        if (request.signal.aborted) return;
+        if (response.status===204) {
+          setSnapshot(undefined);
+          disabled=true;
+          return;
+        }
         if (!response.ok) throw Error();
         const current:BroadcastSnapshot=await response.json();
         if (request.signal.aborted) return;
@@ -286,10 +292,10 @@ export function BroadcastWall() {
       <h1><svg width="27" height="27" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="1.8" aria-hidden="true">
         <rect x="2" y="4" width="20" height="14" rx="2"/><path d="M7 21h10M10 8l5 3-5 3z"/></svg>국내 방송 모니터</h1>
       <div className="bw-actions">
-        <button type="button" onClick={()=>change(defaultStations)}>기본 4개</button>
-        <button type="button" onClick={()=>change(chungnamStations)}>충남도 5개</button>
-        <button type="button" onClick={()=>choose('')}><Sound on={false}/>전체 음소거</button>
-        <button type="button" onClick={toggleScreen}>
+        <button type="button" disabled={restoring} onClick={()=>change(defaultStations)}>기본 4개</button>
+        <button type="button" disabled={restoring} onClick={()=>change(chungnamStations)}>충남도 5개</button>
+        <button type="button" disabled={restoring} onClick={()=>choose('')}><Sound on={false}/>전체 음소거</button>
+        <button type="button" disabled={restoring} onClick={toggleScreen}>
           <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" strokeWidth="2" fill="none"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg>
           {full||expanded?'화면 복귀':'전체 화면'}
         </button>
@@ -298,14 +304,14 @@ export function BroadcastWall() {
     <div className="bw-selector" role="group" aria-label="방송사 복수 선택">
       {stations.map(s=>{
         const active=selected.includes(s);
-        return <button type="button" key={s.key} aria-pressed={active} disabled={active ? selected.length===1 : maxed}
+        return <button type="button" key={s.key} aria-pressed={active} disabled={restoring || (active ? selected.length===1 : maxed)}
           onClick={()=>change(active?selected.filter(v=>v!==s):[...selected,s])}>
           {active&&<Icon name="check" size={15}/>}{s.name}
         </button>;
       })}
     </div>
     <div className="bw-help">
-      <span>채널 <b>{selected.length} / {maxStations}</b>{maxed?' · 다른 채널을 고르려면 하나를 해제하세요.':' · 각 영상에서 재생을 눌러 주세요.'}</span>
+      <span>채널 <b>{selected.length} / {maxStations}</b>{restoring?' · 채널 구성을 불러오고 있습니다.':maxed?' · 다른 채널을 고르려면 하나를 해제하세요.':' · 각 영상에서 재생을 눌러 주세요.'}</span>
       <span>{snapshot?.items.length
         ? '방송사 옆의 생방송 표시는 최근 5분 이내 YouTube 확인 결과입니다.'
         : '실시간 여부 미확인 · 다시보기가 포함될 수 있습니다.'}</span>

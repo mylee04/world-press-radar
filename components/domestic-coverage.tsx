@@ -1,12 +1,12 @@
 'use client';
 
 import { WorkTitle } from './work-ui';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useCustomerAccess } from './customer-access-provider';
 import { brandKey, domesticPublishers, feedLabel, regionalCount, regions } from '@/lib/domestic-publishers';
 import { tenders } from '@/lib/domestic-tenders';
 import {
-  agenciesFor, allTenderNames, checkedTime, collectionLabel, coverageCsv, coverageRows, requiredNames, rightsNote,
+  agenciesFor, allTenderNames, checkedTime, collectionLabel, needsCollectionCheck, coverageCsv, coverageRows, requiredNames, rightsNote,
   type Observation,
 } from '@/lib/domestic-coverage';
 import { today } from '@/lib/foreign-monitor';
@@ -27,6 +27,8 @@ export function DomesticCoverage() {
   const [error,setError]=useState(false);
   const [limit,setLimit]=useState(30);
   const [refresh,setRefresh]=useState(0);
+  const [interactive,setInteractive]=useState(false);
+  useEffect(()=>setInteractive(true),[]);
   useEffect(()=>{
     setData(undefined);
     setError(false);
@@ -42,19 +44,20 @@ export function DomesticCoverage() {
   },[isReady,hasToken,refresh]);
 
   const observation=hasToken?data?.observation:null;
-  const names=combined?allTenderNames:tender?.names??requiredNames(text);
-  const rows=coverageRows(names,observation);
+  const names=useMemo(()=>combined?allTenderNames:tender?.names??requiredNames(text),[combined,tender,text]);
+  const rows=useMemo(()=>coverageRows(names,observation),[names,observation]);
   const missing=rows.filter(row=>!row.publisher).length;
   const found=rows.length-missing;
   const related=rows.filter(row=>row.followup?.related).length;
-  const issues=rows.filter(r=>r.publisher&&r.check?.status!=='ok').length;
+  const issues=rows.filter(needsCollectionCheck).length;
   const options:Filter[]=observation?['전체','등록','미등록','수집 점검']:['전체','등록','미등록'];
   const search=brandKey(query);
-  const visible=rows.filter(({requested,publisher:p,check})=>{
+  const visible=rows.filter(row=>{
+    const {requested,publisher:p}=row;
     if(search&&!brandKey(requested).includes(search))return false;
     if(filter==='미등록')return !p;
     if(region&&region!==p?.region)return false;
-    if(filter==='수집 점검'&&observation)return !!p && check?.status!=='ok';
+    if(filter==='수집 점검'&&observation)return needsCollectionCheck(row);
     return filter!=='등록'||!!p;
   });
 
@@ -68,10 +71,10 @@ export function DomesticCoverage() {
     a.click();
     window.setTimeout(()=>URL.revokeObjectURL(a.href),30000);
   }
-  return <div className="fm dc">
+  return <div className="fm dc" inert={!interactive} aria-busy={!interactive}>
     <WorkTitle section="업무 도구">국내 매체 대조</WorkTitle>
     <header className="fm-head work-actions">
-      <button className="fm-primary" onClick={download}>{names.length?'대조 결과':'등록 목록'} {rows.length}곳 CSV</button>
+      <button className="fm-primary" disabled={!interactive} onClick={download}>{names.length?'대조 결과':'등록 목록'} {rows.length}곳 CSV</button>
     </header>
     <div className="dc-layout">
       <section className="dc-paste">
@@ -105,7 +108,7 @@ export function DomesticCoverage() {
         <div>취재권역<strong>{new Set(rows.flatMap(({publisher:p})=>p&&p.region!=='전국'?[p.region]:[])).size}</strong></div></div>
         <p>매체별 주요 취재권역을 한 곳씩 표시합니다. 등록은 웹 제목 수집 설정을 뜻합니다. 실제 수집 여부와 지면·고객 제공 권한은 별도로 확인하세요.</p>
         {related>0&&<p>미등록 {missing}곳 중 {related}곳은 관련 매체가 있습니다. 미등록 목록에서 명칭과 발행 형태를 확인하세요.</p>}
-        {observation&&<p>최근 선별 시작 {checkedTime(observation.at)} KST · 등록 {found}곳 중 수집 확인 {found-issues}곳</p>}
+        {observation&&<p>최근 선별 시작 {checkedTime(observation.at)} KST · 등록 {found}곳 중 수집 점검 필요 {issues}곳</p>}
       </section>
     </div>
     {error||data?.failed?<p className="fm-warn" role="alert">{error?'확인 기록을 불러오지 못해 등록 목록만 표시합니다.':'최근 수집에 실패했습니다. 이전 확인 기록을 표시합니다.'}</p>:
@@ -139,13 +142,13 @@ export function DomesticCoverage() {
           </b>
           <span>{p?.region||'권역 미확인'}</span>
           <span className={p?'dc-on':'dc-off'}>{p?feedLabel(p)+' 등록':'미등록'}</span>
-          {observation&&<span>{p?collectionLabel(row):'해당 없음'}{check?.checkedAt&&<small>확인 {checkedTime(check.checkedAt)}</small>}
+          {observation&&<span className={needsCollectionCheck(row)?'dc-off':undefined}>{p?collectionLabel(row):'해당 없음'}{check?.checkedAt&&<small>확인 {checkedTime(check.checkedAt)}</small>}
             {check?.newestAt&&<small>최신 발행 {checkedTime(check.newestAt)}</small>}</span>}
           <span>{p?.source==='SBS'||p?.source==='한국일보'?<a href={p.source==='SBS'?'https://news.sbs.co.kr/news/rss.do':'https://www.hankookilbo.com/robots.txt'} target="_blank" rel="noopener noreferrer">{rightsNote(p.source)} ↗</a>:rightsNote(p?.source)}</span>
         </div>;
       })}
       {!visible.length&&<p>조건에 맞는 매체가 없습니다. <button onClick={reset}>필터 초기화</button></p>}
-      {visible.length>limit&&<button className="dc-more" onClick={()=>setLimit(limit+30)}>더 보기 · {limit}/{visible.length}</button>}
+      {visible.length>limit&&<button className="dc-more" disabled={!interactive} onClick={()=>setLimit(limit+30)}>더 보기 · {limit}/{visible.length}</button>}
     </section>
   </div>;
 }
