@@ -1,20 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="16" fill="#07090d" />
-  <circle cx="32" cy="32" r="18" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="2" />
-  <path
-    d="M32 14a18 18 0 0 1 15.59 9"
-    fill="none"
-    stroke="#fc354f"
-    stroke-linecap="round"
-    stroke-width="3"
-  />
-  <path
-    d="M32 20a12 12 0 0 1 10.39 6"
-    fill="none"
-    stroke="#fc6c80"
-    stroke-linecap="round"
-    stroke-width="3"
-  />
-  <path d="M32 32 45 22" fill="none" stroke="#f7fbff" stroke-linecap="round" stroke-width="3" />
-  <circle cx="32" cy="32" r="3.5" fill="#f7fbff" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+  <defs>
+    <linearGradient id="ocean" x1=".1" x2=".85" y1="0" y2=".85">
+      <stop stop-color="#1088de"/><stop offset="1" stop-color="#083d9c"/>
+    </linearGradient>
+  </defs>
+  <circle cx="22" cy="24" r="20" fill="url(#ocean)"/>
+  <g stroke="white" fill="none" stroke-width="1.55" transform="rotate(-24 22 24)">
+    <ellipse cx="22" cy="24" rx="10.4" ry="19.3"/>
+    <path d="M22 5v38M5 14q17 8 34 0M5 34q17-8 34 0M2 24h40"/>
+  </g>
+  <path d="M4 34Q34 27 43 9q2.5 5 1 10C37 31 19 37 7 38Z" fill="white"/>
+  <path d="M1 37Q33 30 45 11C42 28 17 40 1 37" fill="#00a4ca"/>
+  <circle cx="41" cy="9" r="5" fill="#f08030" stroke="white" stroke-width="2"/>
 </svg>

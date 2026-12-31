@@ -1,21 +1,21 @@
-.fm .pi-panel {margin: 14px 0; padding: clamp(14px,3vw,22px); border: 1px solid var(--line); background: white; border-radius: 15px}
+.fm .pi-panel {margin: 22px 0}
 .pi-panel .fm-line button {margin-left: auto}
 .pi-panel .fm-line span:empty {display: none}
-.fm .pi-panel .pi-draft {margin: 14px 0; padding: 14px 16px; border-left: 3px solid var(--teal); background: var(--shade); line-height: 1.75}
-.pi-panel .pi-stats {display: grid; grid-template-columns: repeat(4,1fr); gap: 12px; color: var(--muted); font-size: 13px}
-.pi-panel .pi-stats strong {display: block; color: var(--navy); font-size: 21px; font-variant-numeric: tabular-nums}
-.pi-panel details {margin-top: 8px; color: var(--muted); font-size: 13px}
+.fm .pi-panel .pi-draft {margin: 14px 0; padding: 14px 16px; border-left: 3px solid var(--accent); background: var(--shade); line-height: 1.75}
+.pi-panel .pi-stats {display: grid; grid-template-columns: repeat(4,1fr); gap: 12px; color: var(--muted); font-size: 15px; border-top: 2px solid var(--ink); border-bottom: 1px solid var(--line); padding: 16px 0; text-align: center}
+.pi-panel .pi-stats strong {display: block; color: var(--ink); font-size: 24px; font-variant-numeric: tabular-nums}
+.pi-panel details {margin-top: 8px; color: var(--muted); font-size: 14px}
 .pi-panel .pi-method p {margin-top: 6px}
-.pi-panel h3 {margin: 18px 0 8px; font-size: 17px}
+.pi-panel h3 {margin: 24px 0 12px; font-size: 19px}
 .pi-panel .pi-topics {display: flex; flex-wrap: wrap; gap: 6px}
-.pi-panel .pi-topics button {min-height: 34px; padding: 6px 10px; font-size: 13px; text-align: left}
+.pi-panel .pi-topics button {min-height: 34px; padding: 6px 10px; font-size: 14px; text-align: left}
 .pi-panel ol {list-style: none; padding: 0; margin: 10px 0 0}
 .pi-panel li {display: grid; grid-template-columns: 26px 1fr; gap: 10px; padding: 12px 0; border-top: 1px solid var(--line)}
-.pi-panel .pi-rank {border-radius: 7px; background: #e2f3ef; color: var(--teal); height: 26px; text-align: center; font-size: 13px; font-weight: 650; line-height: 26px}
-.pi-panel .pi-action {font-size: 13px; color: var(--teal); font-weight: 650}
-.pi-panel .pi-source {font-size: 15px; margin-top: 4px; color: var(--navy)}
-.pi-panel .pi-source p,.pi-panel .pi-source small {color: var(--muted); font-size: 13px; margin: 4px 0 0}
-.pi-panel .pi-source small {font-size: 12px}
+.pi-panel .pi-rank {border-radius: 4px; background: #eaf2ff; color: var(--accent); height: 26px; text-align: center; font-size: 14px; font-weight: 650; line-height: 26px}
+.pi-panel .pi-action {font-size: 14px; color: var(--accent); font-weight: 650}
+.pi-panel .pi-source {font-size: 16px; margin-top: 4px; color: var(--navy)}
+.pi-panel .pi-source p,.pi-panel .pi-source small {color: var(--muted); font-size: 14px; margin: 4px 0 0}
+.pi-panel .pi-source small {font-size: 13px}
 @media (max-width: 680px) {
  .pi-panel .pi-stats {grid-template-columns: repeat(2,1fr)}
  .pi-panel li {gap: 7px}

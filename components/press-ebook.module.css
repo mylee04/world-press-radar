@@ -26,20 +26,23 @@
   gap: 8px;
   flex-wrap: wrap;
   align-items: center;
-  padding: 6px 16px;
-  color: #133749;
-  font-size: 14px;
+  padding: 10px 16px;
+  border-bottom: 2px solid var(--ink);
+  color: var(--ink);
+  font-size: 16px;
   font-weight: 650;
 }
 
-.bar span {
+.bar > span:first-child {
   margin-right: auto;
 }
 
+.bar [role="alert"] {color:var(--warn)}
+
 .bar button {
   padding: 6px 15px;
-  border-radius: 8px;
-  border: 1px solid #b9c9ca;
+  border-radius: 4px;
+  border: 1px solid #a9b7cb;
   color: inherit;
   background: white;
   cursor: pointer;

@@ -1,25 +1,29 @@
 .fm.an {padding-bottom:50px}
 .an .an-switch,.an .an-meta {display:flex;gap:10px 16px;align-items:center;flex-wrap:wrap}
-.an .an-switch {justify-content:space-between;margin-bottom:12px}
-.an .an-note,.an .an-warning,.an .an-status {font-size:13px;padding:8px 0;color:var(--muted)}
+.an .an-switch {justify-content:space-between;margin-bottom:10px}
+.an .an-switch .fm-switch {flex:1;gap:0;padding:0;background:transparent}
+.an .an-switch .fm-switch button {flex:1;min-height:50px;border:1px solid var(--line);border-radius:0;font-size:17px;background:white;color:var(--ink)}
+.an .an-switch .fm-switch button[aria-pressed=true] {border-color:var(--accent);color:white;background:var(--accent);box-shadow:none}
+.an .an-switch .fm-switch button:hover:enabled:not([aria-pressed=true]) {background:var(--shade);color:var(--accent)}
+.an .an-note,.an .an-warning,.an .an-status {font-size:14px;padding:8px 0;color:var(--muted)}
 .an .an-warning {color:var(--warn)}
 .an .an-status:empty {padding:0}
-.an .an-card,.an .an-form,.an .an-empty {border:1px solid var(--line);background:white;display:grid;gap:13px;padding:clamp(14px,3vw,22px);border-radius:15px;margin:8px 0 14px}
+.an .an-card,.an .an-form,.an .an-empty {border-block:1px solid var(--line);background:var(--shade);display:grid;gap:14px;padding:clamp(14px,3vw,24px);margin:8px 0 24px}
 .an .an-grid,.an .an-period {display:grid;gap:12px;grid-template-columns:3fr minmax(170px,1fr)}
 .an .an-grid select {font-weight:650}
 .an .an-meta {font-size:14px;font-variant-numeric:tabular-nums}
-.an .an-meta span {border-radius:5px;color:var(--teal);background:var(--shade);font-size:12px;font-weight:600;padding:4px 8px}
+.an .an-meta span {border-radius:4px;color:var(--accent);background:#e4eeff;font-size:14px;font-weight:600;padding:4px 8px}
 .an .an-meta button {padding:5px 12px;min-height:33px;margin-left:auto}
-.an .an-card details,.an .an-form p,.an .an-form legend {font-size:13px;color:var(--muted)}
+.an .an-card details,.an .an-form p,.an .an-form legend {font-size:14px;color:var(--muted)}
 .an .an-card details {border-top:1px solid var(--line);padding-top:11px}
-.an .an-card details summary {color:var(--teal)}
+.an .an-card details summary {color:var(--accent)}
 .an .an-card details p,.an .an-card details button {margin-top:8px}
 .an .an-card .an-note,.an .an-card .an-warning {padding:0}
 .an .an-period {grid-template-columns:repeat(2,minmax(0,1fr))}
-.an .an-form fieldset {background:var(--shade);border-radius:8px;padding:8px 12px}
+.an .an-form fieldset {background:white;border:1px solid var(--line);border-radius:4px;padding:10px 14px}
 @media (max-width:640px) {
   .an .an-grid,.an .an-period {grid-template-columns:minmax(0,1fr)}
-  .an .an-switch .fm-switch {width:100%}
-  .an .an-switch .fm-switch button {font-size:13px;flex:1;padding:9px 4px}
+  .an .an-switch .fm-switch {flex-basis:100%}
+  .an .an-switch .fm-switch button {font-size:14px;flex:1;padding:9px 4px}
   .an .an-meta button {margin-left:0}
 }

@@ -1,5 +1,6 @@
 'use client';
 
+import { WorkTitle } from './work-ui';
 import { useEffect, useState } from 'react';
 import { useCustomerAccess } from './customer-access-provider';
 import { brandKey, domesticPublishers, feedLabel, regionalCount, regions } from '@/lib/domestic-publishers';
@@ -68,11 +69,9 @@ export function DomesticCoverage() {
     window.setTimeout(()=>URL.revokeObjectURL(a.href),30000);
   }
   return <div className="fm dc">
-    <header className="fm-head">
-      <div><h1>국내 매체 대조</h1></div>
-      <div className="fm-tools">
-        <button className="fm-primary" onClick={download}>{names.length?'대조 결과':'등록 목록'} {rows.length}곳 CSV</button>
-      </div>
+    <WorkTitle section="업무 도구">국내 매체 대조</WorkTitle>
+    <header className="fm-head work-actions">
+      <button className="fm-primary" onClick={download}>{names.length?'대조 결과':'등록 목록'} {rows.length}곳 CSV</button>
     </header>
     <div className="dc-layout">
       <section className="dc-paste">

@@ -1,5 +1,6 @@
 'use client';
 
+import { WorkTitle } from './work-ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { sampleBatch } from '@/lib/foreign-demo';
 import {
@@ -216,11 +217,8 @@ export function ForeignDesk({mode,domestic=false,initialBatch,initialTitle,initi
     else filter({keywords:text});
   }
   return <div lang="ko" className="fm">
-    <div className="fm-head">
-      <div>
-
-        <h1>{domestic ? '국내 언론 검수실' : '외신 검수실'} <small>{datasets[view]}</small></h1>
-      </div>
+    <WorkTitle section={domestic?'국내 기사':'해외 기사'}>{domestic ? '국내 언론 검수실' : '외신 검수실'} <small>{datasets[view]}</small></WorkTitle>
+    <div className="fm-head work-actions">
       <div className="fm-tools">
         {mode !== 'offline' && (mode!=='guest'||domestic) && <a href={domestic ? "/monitor/match/" : "/monitor/match/?scope=world"}>기관별 기사 선별</a>}
         {view !== 'example' && <button disabled={busy} onClick={() => { if (confirmReplace()) replace(demoBatch(),'example'); }}>예시</button>}

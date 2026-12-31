@@ -1,40 +1,40 @@
-.fm .pb {margin: 16px 0; border-radius: 15px; border: 1px solid var(--line); padding: clamp(14px,3vw,22px); background: #fff}
-.fm .pb .pb-top {gap: 10px}
+.fm .pb {margin: 22px 0; background: #fff}
+.fm .pb .pb-top {gap: 10px; border-bottom: 2px solid var(--ink); padding-bottom: 12px}
 .pb-top button {margin-left:auto}
-.pb-badge {padding: 4px 9px; font-size: 12px; background:#e3f2ee; color:var(--teal); border-radius:6px; font-weight:650}
-.fm .pb-body,.pb-issue {display:grid; gap:12px; margin-top:10px}
-.pb summary {color:var(--teal); font-size:14px}
-.pb details p, .pb .fm-dim {font-size:13px; color:var(--muted); margin-top:5px}
+.pb-badge {padding: 4px 9px; font-size: 13px; background:#eaf2ff; color:var(--accent); border-radius:4px; font-weight:650}
+.fm .pb-body,.pb-issue {display:grid; gap:16px; margin-top:14px}
+.pb summary {color:var(--accent); font-size:15px}
+.pb details p, .pb .fm-dim {font-size:14px; color:var(--muted); margin-top:5px}
 .pb .pb-fields,.pb-picker {display:flex; flex-wrap:wrap; gap:12px; align-items:flex-end}
 .fm .pb .pb-fields {margin: 10px 0}
 .pb .pb-fields label:not(.fm-check),.pb-picker label {flex:1 1 120px}
 .pb-picker label:has(select:only-child):last-child {flex-basis:222px}
-.pb .pb-picker {padding-top:13px; border-top:1px solid var(--line)}
+.pb .pb-picker {padding:16px; border-block:1px solid var(--line); background:var(--shade)}
 .pb .pb-picker + p {margin-top:-4px}
-.fm .pb .pb-issue {margin:0; border-radius:10px; background:var(--shade); padding:14px}
-.pb article {display:grid; gap:7px; border-top:1px solid var(--line); padding:8px 0}
-.pb article .fm-line {color:var(--muted); font-size:13px}
+.fm .pb .pb-issue {margin:0; padding-block:6px}
+.pb article {display:grid; gap:9px; border-top:1px solid var(--line); padding:14px 0}
+.pb article .fm-line {color:var(--muted); font-size:14px}
 .pb article a {line-height:1.7}
-.pb .pb-draft {background:white; border-left:3px solid var(--teal); padding:12px 14px; line-height:1.7}
+.pb .pb-draft {background:var(--shade); border-left:3px solid var(--accent); padding:12px 14px; line-height:1.7}
 .pb .pb-warn {color:var(--warn); font-size:14px}
-.fm .pb [role=status] {color:var(--teal); margin-top:10px}
+.fm .pb [role=status] {color:var(--accent); margin-top:10px}
 @media(max-width:580px) {
   .pb .pb-picker button,.pb .pb-picker label:last-child,.pb .pb-fields label:not(.fm-check) {flex-basis:100%}
   .pb .pb-top button {margin-left:0}
   .pb .pb-top h2 {font-size:18px}
-  .pb .pb-issue {padding:10px}
+  .pb .pb-picker {padding:12px}
   .pb input[type=date] {max-width:100%; min-width:0}
 }
-.fm .pb .ps-suggestion {padding:12px; background:#fff; border:1px solid #c6deda; border-radius:9px}
-.pb .ps-suggestion .fm-line {color:var(--teal)}
-.pb .ps-suggestion button {margin-left:auto; min-height:30px; padding:5px 9px; font-size:13px}
+.fm .pb .ps-suggestion {padding:14px; background:var(--shade); border:1px solid var(--line); border-radius:4px}
+.pb .ps-suggestion .fm-line {color:var(--accent)}
+.pb .ps-suggestion button {margin-left:auto; min-height:30px; padding:5px 9px; font-size:14px}
 .pb .ps-suggestion p {margin-top:6px; line-height:1.7}
 .pb .ps-input > :not(summary) {margin:8px 0 0}
-.pb .ps-overview {border-top:2px solid var(--teal); padding-top:12px; display:grid; gap:8px}
+.pb .ps-overview {border-top:2px solid var(--accent); padding-top:12px; display:grid; gap:8px}
 .pb .ps-overview textarea {line-height:1.75}
 .pb .ps-overview .fm-line {justify-content:space-between}
-.pb-plates {border:1px solid var(--line);background:white;padding:12px;border-radius:10px}
+.pb-plates {border:1px solid var(--line);background:white;padding:12px;border-radius:4px}
 .pb-plates .fm-line {justify-content:space-between}
 .pb-plates .fm-tools {align-items:flex-end;margin-top:6px}
 .pb-plates .fm-tools label {min-width:0;max-width:100%}
-.pb-file {display:block;overflow-wrap:anywhere;font-size:12px;margin:6px 0;color:var(--navy)}
+.pb-file {display:block;overflow-wrap:anywhere;font-size:13px;margin:6px 0;color:var(--navy)}

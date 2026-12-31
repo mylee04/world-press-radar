@@ -1,5 +1,6 @@
 'use client';
 
+import { WorkTitle } from './work-ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { kst } from '@/lib/foreign-monitor';
 import { riskTopics } from '@/lib/press-risk-topics';
@@ -158,10 +159,8 @@ function Workspace({demo,toggle}:{demo:boolean;toggle?:()=>void}){
   },[board,editing,busy,error,demo]);
 
   return <div className="fm rk">
-    <div className="fm-head">
-      <div>
-        <h1>국내외 위험 보도 검수 {demo&&<small>가상 예시</small>}</h1>
-      </div>
+    <WorkTitle section="업무 도구">국내외 위험 보도 검수 {demo&&<small>가상 예시</small>}</WorkTitle>
+    <div className="fm-head work-actions">
       <div className="fm-tools">
         {toggle?<button disabled={busy||!!editing} onClick={toggle}>{demo?'내 검수함으로':'예시 보기'}</button>:<a href="/access/">로그인 후 사용하기</a>}
         {!demo&&<button disabled={busy||!!editing} onClick={()=>void update()}>새로고침</button>}

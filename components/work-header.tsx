@@ -1,5 +1,6 @@
 'use client';
 
+import { Icon, Wordmark } from './work-ui';
 import { useEffect, useRef } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useCustomerAccess } from './customer-access-provider';
@@ -47,26 +48,17 @@ export function WorkHeader(){
   },[]);
   return <header className="site-header">
     <div className="work-nav">
-      <a className="work-brand" href="/monitor/match/" aria-label="World Press Radar 국내 기사">
-        <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
-          <rect width="32" height="32" rx="9" fill="#133749"/>
-          <circle cx="16" cy="16" r="10.4" stroke="#85d9ca" fill="none" strokeWidth="1.4"/>
-          <circle cx="16" cy="16" r="5.6" stroke="#85d9ca" fill="none" strokeWidth="1.4"/>
-          <path d="M16 16 25 7" stroke="white" strokeWidth="2.1" strokeLinecap="round"/>
-          <circle cx="16" cy="16" r="2.1" fill="white"/>
-        </svg>
-        World Press Radar
-      </a>
+      <Wordmark/>
       <nav aria-label="주요 업무" className="work-sections">
         {primary.map(([href,label,prefix])=><a key={href} href={href} aria-current={current(href)?'page':undefined}>{prefix&&<span className="wide-label">{prefix}</span>}{label}</a>)}
         <details ref={menu} className="work-tools" data-current={tools.some(([href])=>current(href))}>
-          <summary aria-label="업무 도구"><span className="wide-label">업무 </span>도구<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="m3 6 5 5 5-5" fill="none" stroke="currentColor" strokeWidth="1.6"/></svg></summary>
+          <summary aria-label="업무 도구"><span className="wide-label">업무 </span>도구<Icon name="down" size={17}/></summary>
           <div>{tools.map(([href,label])=><a key={href} href={href} onClick={()=>{if(menu.current)menu.current.open=false;}}>{label}</a>)}</div>
         </details>
       </nav>
       <div className="work-account">
-        <a href="/contact/">도입 문의</a>
-        <a href="/access/">{hasToken?'내 계정':'로그인'}</a>
+        <a href="/contact/"><Icon name="contact" size={18}/>도입 문의</a>
+        <a href="/access/"><Icon name="person" size={18}/>{hasToken?'내 계정':'로그인'}</a>
       </div>
     </div>
   </header>;

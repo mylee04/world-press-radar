@@ -1,25 +1,28 @@
 .rk p,.rk small,.rk-article span {color:var(--muted);font-size:14px}
 .rk .fm-warn,.rk b,.rk-health summary span {color:var(--warn)}
-.rk .rk-notice {color:var(--teal);font-weight:600;margin-top:12px}
+.rk .rk-notice {color:var(--accent);font-weight:600;margin-top:12px}
 .rk-tabs,.rk-review {margin-top:18px}
-.rk-summary {display:grid;grid-template-columns:repeat(5,1fr);background:var(--navy);color:white;gap:1px;border-radius:12px;padding:16px 0;margin:12px 0}
-.rk-summary div {padding:0 18px;border-right:1px solid #ffffff30}
+.rk-summary {display:grid;grid-template-columns:repeat(5,1fr);background:var(--shade);color:var(--ink);border-top:2px solid var(--ink);border-bottom:1px solid var(--line);padding:18px 0;margin:16px 0}
+.rk-summary div {padding:0 18px;border-right:1px solid var(--line)}
 .rk-summary div:last-child {border:none}
-.rk-summary dt {font-size:13px;color:#d0e8eb}
-.rk-summary dd {margin:4px 0 0;font-weight:650;font-size:23px;font-variant-numeric:tabular-nums}
-.rk-health {background:var(--shade);padding:12px 16px;border-radius:10px}
+.rk-summary dt {font-size:15px;color:var(--muted)}
+.rk-summary dd {margin:4px 0 0;font-weight:700;font-size:24px;font-variant-numeric:tabular-nums}
+.rk-summary div:first-child dd {color:var(--accent)}
+.rk-health {background:var(--shade);padding:12px 16px;border-radius:4px}
 .rk-health div {border-block-start:1px solid var(--line);margin:10px 0;padding-top:10px}
 .rk-health summary span {margin-left:6px}
 .rk-filters,.rk-review {display:grid;gap:12px;align-items:end;margin-block:18px 12px;grid-template-columns:1fr 1fr 1.65fr auto auto}
 .rk-review {grid-template-columns:repeat(2,1fr)}
 .rk-wide {grid-column:1/-1}
 .rk-saved {font-size:14px;margin-bottom:20px}
-.rk-saved button {font-size:13px;padding:6px 10px;min-height:34px}
+.rk-saved button {font-size:14px;padding:6px 10px;min-height:34px}
 .rk-saved form {margin-top:8px}
 .rk-saved span {display:flex;gap:2px}
 .rk-results {justify-content:space-between;margin:16px 0 6px}
-.rk .rk-group {padding:16px 20px;margin:12px 0;border:1px solid var(--line);border-radius:12px;background:white}
-.rk-article .rk-badge {background:#e6efef;padding:3px 9px;border-radius:7px;color:var(--teal);font-size:13px;font-weight:650}
+.rk .rk-group {padding:18px 12px;border-bottom:1px solid var(--line);background:white}
+.rk fieldset.rk-group,.rk .rk-group:first-child {border-top:2px solid var(--ink);margin-top:16px}
+.rk .rk-group+button {margin-top:16px}
+.rk-article .rk-badge {background:#eaf2ff;padding:3px 9px;border-radius:4px;color:var(--accent);font-size:14px;font-weight:650}
 .rk-article .rk-badge.high {background:#fff0e3;color:#913715}
 .rk-article .fm-line:last-of-type {margin-top:10px}
 .rk-article .fm-line button {margin-left:auto}
@@ -35,7 +38,7 @@
   .rk-summary {grid-template-columns:repeat(2,1fr)}
   .rk-summary div {padding:0 12px}
   .rk-summary dd {font-size:20px}
-  .rk .rk-group {padding:12px}
+  .rk .rk-group {padding:14px 2px}
   .rk-review {grid-template-columns:1fr}
   .rk h3 {font-size:16px}
 }

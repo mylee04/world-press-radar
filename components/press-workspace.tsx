@@ -1,5 +1,6 @@
 'use client';
 
+import { Icon, WorkTitle } from './work-ui';
 import { useEffect, useRef, useState } from 'react';
 import { domesticPublishers, publisherFor, regions } from '@/lib/domestic-publishers';
 import type { Board } from '@/lib/press-briefing';
@@ -60,6 +61,12 @@ async function request<T>(domestic:boolean,id:string, command?:Command):Promise<
   return json;
 }
 
+function DeskLink({domestic}:{domestic:boolean}) {
+  return <a className="pm-desk-link" title="기사 검색·검수" href={domestic?'/monitor/':'/monitor/?scope=world'}>
+    <Icon name="search" size={19}/><span>기사 검색·검수</span>
+  </a>;
+}
+
 function Results({watch,local,busy,decide,openDesk,demo=false,pendingBrief,trends}:{
   trends?:Portal['trends'];
   pendingBrief?:{current:boolean};
@@ -111,39 +118,14 @@ function Results({watch,local,busy,decide,openDesk,demo=false,pendingBrief,trend
   const inReports=view==='reports';
   const primaryQueues=['검토 대기','주의','선정','제외','전체'] as const;
   const advanced=queues.filter(k=>!primaryQueues.some(name=>name===k));
-  return <>
-    {watch.running && <p role="status" className="fm-warn">새 기사를 읽고 관심 주제와 비교하고 있습니다. 완료되면 결과가 갱신됩니다.</p>}
-    {watch.error && <p role="alert" className="fm-warn">{watch.lastAttempt && date(watch.lastAttempt)+' KST · '}{watch.error}</p>}
-    {domestic&&<div className="pm-tasks" role="group" aria-label="국내 기사 업무">
-      <button type="button" aria-pressed={reviewing} onClick={()=>setView('review')}>기사 검토</button>
-      <button type="button" aria-pressed={inReports} onClick={()=>setView('reports')}>조간·석간 보고서</button>
-      <button type="button" aria-pressed={view==='insights'} onClick={()=>setView('insights')}>보도 동향</button>
-    </div>}
-    {domestic && <PressBriefings visible={inReports} pending={pendingBrief} watch={watch} demo={demo} local={local}
-      loadClips={q=>request(true,watch.id,{...q,op:'plates',action:'brief',id:watch.id})}
-      send={q=>request<Board>(true,watch.id,{...q,action:'brief',id:watch.id})}/>}
-    {!scan&&!inReports&&!watch.running&&!watch.error&&<p className="pm-empty">아직 수집 기록이 없습니다. 지금 선별을 눌러 기사를 조회하세요.</p>}
-    {scan && <>
-      {!demo&&!inReports&&<details className="pm-summary">
-        <summary>{local?'파일 분석':'최근 수집'} {date(scan.at)} KST · 검토 대상 {scan.matched}건{scan.fresh!==undefined?' · 신규 '+scan.fresh+'건':''}</summary>
-        <p>분석 {scan.input}건 · 자동 제외 {scan.excluded}건</p>
-        {domestic && scan.feeds.length>0 && <a className="pm-outlets" href="/monitor/sources/" target="_blank" rel="noopener noreferrer">국내 매체 대조 ↗</a>}
-        {!!scan.feeds.length && <details><summary>{domestic?'국내 매체':'피드'} {scan.feeds.filter(f=>f.status==='ok').length}/{scan.feeds.length}개 수집</summary>
-          <ul>{scan.feeds.map(f=><li key={f.source}>{domestic?publisherFor(f.source)?.region||'국내':f.country} · {f.source} ({f.status==='ok'?f.count+'건':f.status})
-            {!!f.overflow&&' · 처리 한도 초과 '+f.overflow+'건'}{f.gap&&' · 직전 수집과 연속성 확인 필요'}</li>)}</ul>
-        </details>}
-      </details>}
-      {!inReports&&scan.feeds.some(f=>f.overflow||f.gap)&&<p className="fm-warn">누락 가능성이 있습니다. 최근 수집에서 해당 매체를 확인하세요.</p>}
-      {!inReports&&(watch.trimmed || scan.partial) && <p className="fm-warn">
-        {scan.partial && '일부 자료만 분석했습니다. '}{watch.trimmed && '기한 또는 보관 한도를 넘긴 기사가 있습니다.'}
-      </p>}
-      {!local&&!!watch.riskSummary?.pending&&<p className="pm-risk-link">
-        <a href={'/monitor/risk/?profile='+encodeURIComponent(watch.id)}>위험 검수 대기 {watch.riskSummary.pending}건 보기</a>
-      </p>}
-      {domestic&&!local&&<PressAlerts watch={watch} local={local} demo={demo}/>}
-      {domestic&&!inReports&&<details className="pm-filter">
-        <summary>{demo?'기간 필터':'기간·권역 필터'} · {edition==='전체'?'전체 기간':day+' '+edition}{!demo?' · '+(region||'전체 권역'):''}</summary>
-        {!demo && <div className="fm-line pm-region">
+  const periodFilter=domestic&&<details className="pm-filter">
+    <summary>
+      <Icon name="calendar" size={18}/>
+      <span>{edition==='전체'?'전체 기간':day+' '+edition}{!demo?' · '+(region||'전체 권역'):''}</span>
+      <Icon name="down" size={16}/>
+    </summary>
+    <div className="pm-period-options">
+      {!demo && <div className="fm-line pm-region">
         <label>매체 취재권역
           <select value={region} onChange={e=>{setRegion(e.target.value);setQueue('검토 대기');setLimit(12);}}>
             <option value="">모든 권역</option>{activeRegions.map(r=><option key={r} value={r}>{r}</option>)}
@@ -162,7 +144,44 @@ function Results({watch,local,busy,decide,openDesk,demo=false,pendingBrief,trend
           </button>;
         })}
       </section>
-      </details>}
+    </div>
+  </details>;
+  return <>
+    {watch.running && <p role="status" className="fm-warn">새 기사를 읽고 관심 주제와 비교하고 있습니다. 완료되면 결과가 갱신됩니다.</p>}
+    {watch.error && <p role="alert" className="fm-warn">{watch.lastAttempt && date(watch.lastAttempt)+' KST · '}{watch.error}</p>}
+    <div className="pm-view-bar">
+      {domestic&&<div className="pm-tasks" role="group" aria-label="국내 기사 업무">
+        <button type="button" aria-pressed={reviewing} onClick={()=>setView('review')}><Icon name="review" size={21}/>기사 검토</button>
+        <button type="button" aria-pressed={inReports} onClick={()=>setView('reports')}><Icon name="reports" size={21}/>조간·석간 보고서</button>
+        <button type="button" aria-pressed={view==='insights'} onClick={()=>setView('insights')}><Icon name="trends" size={21}/>보도 동향</button>
+      </div>}
+      <DeskLink domestic={domestic}/>
+    </div>
+    {domestic && <PressBriefings visible={inReports} pending={pendingBrief} watch={watch} demo={demo} local={local}
+      loadClips={q=>request(true,watch.id,{...q,op:'plates',action:'brief',id:watch.id})}
+      send={q=>request<Board>(true,watch.id,{...q,action:'brief',id:watch.id})}/>}
+    {!scan&&!inReports&&!watch.running&&!watch.error&&<p className="pm-empty">아직 수집 기록이 없습니다. 지금 선별을 눌러 기사를 조회하세요.</p>}
+    {scan && <>
+      <div className="pm-scan-status">
+        {!demo&&!inReports&&<details className="pm-summary">
+          <summary>{local?'파일 분석':'최근 수집'} {date(scan.at)} KST · 검토 대상 {scan.matched}건{scan.fresh!==undefined?' · 신규 '+scan.fresh+'건':''}</summary>
+          <p>분석 {scan.input}건 · 자동 제외 {scan.excluded}건</p>
+          {domestic && scan.feeds.length>0 && <a className="pm-outlets" href="/monitor/sources/" target="_blank" rel="noopener noreferrer">국내 매체 대조 ↗</a>}
+          {!!scan.feeds.length && <details><summary>{domestic?'국내 매체':'피드'} {scan.feeds.filter(f=>f.status==='ok').length}/{scan.feeds.length}개 수집</summary>
+            <ul>{scan.feeds.map(f=><li key={f.source}>{domestic?publisherFor(f.source)?.region||'국내':f.country} · {f.source} ({f.status==='ok'?f.count+'건':f.status})
+              {!!f.overflow&&' · 처리 한도 초과 '+f.overflow+'건'}{f.gap&&' · 직전 수집과 연속성 확인 필요'}</li>)}</ul>
+          </details>}
+        </details>}
+        {!inReports&&scan.feeds.some(f=>f.overflow||f.gap)&&<p className="fm-warn">누락 가능성이 있습니다. 최근 수집에서 해당 매체를 확인하세요.</p>}
+        {!inReports&&(watch.trimmed || scan.partial) && <p className="fm-warn">
+          {scan.partial && '일부 자료만 분석했습니다. '}{watch.trimmed && '기한 또는 보관 한도를 넘긴 기사가 있습니다.'}
+        </p>}
+        {!local&&!!watch.riskSummary?.pending&&<p className="pm-risk-link">
+          <a href={'/monitor/risk/?profile='+encodeURIComponent(watch.id)}>위험 검수 대기 {watch.riskSummary.pending}건 보기</a>
+        </p>}
+        {domestic&&!local&&<PressAlerts watch={watch} local={local} demo={demo}/>}
+      </div>
+      {view==='insights'&&periodFilter}
       {!domestic && alerts.length>0 && <div className="pm-alert-strip" role="status">
         <strong>주의 {alerts.length}건</strong> <span>주의 표현이 있거나 담당자가 긴급으로 지정한 보도가 있습니다.</span>
         <button onClick={()=>{setQueue('주의');setLimit(12);}}>주의 기사 보기</button>
@@ -173,10 +192,9 @@ function Results({watch,local,busy,decide,openDesk,demo=false,pendingBrief,trend
           <p className="pm-empty">선택한 기간과 권역에 검토 대기 또는 선정된 기사가 없습니다.</p>}
       </>}
       <section className="pm-review" hidden={!reviewing} aria-label="검토 목록">
-        <div className="fm-head pm-review-head">
-          <div className="pm-queues" role="group" aria-label="기사 분류">
-            {primaryQueues.map(k=><button key={k} aria-pressed={queue===k}
-              onClick={()=>{setQueue(k);setLimit(12);}}>{k} <b>{groups[k].length}</b></button>)}
+        <div className="pm-review-head">
+          <div className="pm-filters">
+            {periodFilter}
             <select aria-label="상세 분류" value={advanced.includes(queue)?queue:''}
               onChange={e=>{setQueue((e.target.value||'검토 대기') as typeof queue);setLimit(12);}}>
               <option value="">상세 분류</option>
@@ -185,11 +203,17 @@ function Results({watch,local,busy,decide,openDesk,demo=false,pendingBrief,trend
           </div>
           <div className="fm-tools">
             <label className="pm-by">검수자<input placeholder={demo?'체험용 이름':'이름 또는 업무 ID'} maxLength={50} value={reviewer} onChange={e=>{setReviewer(e.target.value);setNeedReviewer(false);}}/></label>
-            <button disabled={!chosen.length||busy} className="fm-primary" onClick={()=>openDesk(chosen,edition,day)}>선정 {chosen.length}건 검수실로</button>
+            <button disabled={!chosen.length||busy} className="fm-primary" onClick={()=>openDesk(chosen,edition,day)}>선정 {chosen.length}건 검수실로 <Icon name="forward" size={17}/></button>
           </div>
         </div>
-        {demo&&<p className="fm-dim">가상 기사입니다. 검수자 이름을 입력하고 기사를 선정해 보세요.</p>}
-        {!demo&&local&&<p className="fm-dim">파일 판정은 이 탭에서만 유지됩니다. 필요한 기록은 사본으로 저장하세요.</p>}
+        <div className="pm-list-bar">
+          <div className="pm-queues" role="group" aria-label="기사 분류">
+            {primaryQueues.map(k=><button key={k} aria-pressed={queue===k}
+              onClick={()=>{setQueue(k);setLimit(12);}}>{k} <b>{groups[k].length}</b></button>)}
+          </div>
+          {demo&&<p className="fm-dim"><Icon name="info" size={17}/>가상 기사입니다. 검수자 이름을 입력하고 기사를 선정해 보세요.</p>}
+          {!demo&&local&&<p className="fm-dim"><Icon name="info" size={17}/>파일 판정은 이 탭에서만 유지됩니다. 필요한 기록은 사본으로 저장하세요.</p>}
+        </div>
         {needReviewer&&<p role="alert" className="fm-warn">판정을 남기려면 검수자 이름 또는 업무 ID를 입력하세요.</p>}
         {!!reviewed.length&&<div className="pm-checkpoint">
           <b>검수 결과</b>
@@ -197,44 +221,60 @@ function Results({watch,local,busy,decide,openDesk,demo=false,pendingBrief,trend
           <span>자동 제외 검수 {reviewedExcluded.length}건 중 복원 {reviewedExcluded.filter(selectedRow).length}건</span>
         </div>}
         {!visible.length && <p className="pm-empty">이 분류에 해당하는 기사가 없습니다.</p>}
+        {!!visible.length&&<div className="pm-columns" aria-hidden="true">
+          <span>선별 결과</span><span>기사 제목</span><span>매체명</span><span>보도 일시 (KST)</span><span>기사 판정</span><span>상세</span>
+        </div>}
         {visible.slice(0,limit).map(r=>{
           const {article:a,match:m}=r;
           const last=lastChoice(r);
           function action(c:Choice){
             if(last===c)return null;
-            return <button type="button" key={c} disabled={busy||r.decisions.length>=20} onClick={event=>{
+            const icon={include:'check',priority:'priority',exclude:'exclude',reset:'undo',follow:null,mute:null} as const;
+            const symbol=icon[c];
+            return <button type="button" data-choice={c} key={c} disabled={busy||r.decisions.length>=20} onClick={event=>{
               if(!reviewer.trim()){setNeedReviewer(true);document.querySelector<HTMLInputElement>('.pm-by input')?.focus();return;}
               const reason=event.currentTarget.closest('article')?.querySelector<HTMLInputElement>('.pm-reason-field')?.value||'';
               decide({action:'decision',url:a.url,at:r.at,version:r.decisions.length,choice:c,reviewer,reason});
-            }}>{choices[c]}</button>;
+            }}>{symbol&&<Icon name={symbol} size={16}/>}{choices[c]}</button>;
           }
           return <article className="pm-row" key={a.url+'-'+r.decisions.length}>
-            <div className="fm-line pm-meta"><b>{last==='reset'?categories[m.kind]:choices[last]}</b>
-              {isAlert(r)&&<strong className="pm-alert">주의 {m.urgent}</strong>}
-              <span>{domestic?a.source:[a.sourceCountry||'소재국 미확인',a.source,languageNames[a.language]||a.language||'언어 미확인'].join(' · ')}</span>
-              <span>{a.publicationDatetime ? date(a.publicationDatetime)+' KST':'발행 시각 미확인'}</span>
+            <div className="pm-status">
+              <b data-kind={last==='reset'?m.kind:last}>{last==='reset'?categories[m.kind]:choices[last]}</b>
             </div>
-            <h3>{demo?<bdi>{a.title}</bdi>:<a href={a.url} target="_blank" rel="noopener noreferrer"><bdi>{a.title}</bdi> ↗</a>}</h3>
+            <h3>
+              {isAlert(r)&&<strong className="pm-alert"><Icon name="priority" size={16}/>주의 {m.urgent}</strong>}
+              {demo?<bdi>{a.title}</bdi>:<a href={a.url} target="_blank" rel="noopener noreferrer"><bdi>{a.title}</bdi> ↗</a>}
+            </h3>
+            <span className="pm-outlet">{domestic?a.source:[a.sourceCountry||'소재국 미확인',a.source,languageNames[a.language]||a.language||'언어 미확인'].join(' · ')}</span>
+            <span className="pm-time">{a.publicationDatetime
+              ? <time dateTime={a.publicationDatetime}>{date(a.publicationDatetime).replaceAll('-','.')}<span> KST</span></time>
+              :'발행 시각 미확인'}</span>
             <div className="pm-act">
               {action('include')}{action('priority')}{action('exclude')}{action('reset')}
             </div>
             <details className="pm-explain">
-              <summary>선별 근거 · 판정 메모{r.decisions.length?' · 이력 '+r.decisions.length+'건':''}</summary>
-              <div className="pm-reasons">
-              {m.hit?<span>검색어 · {m.hit}</span>:m.kind!=='exclude'&&<span>간접 후보 · 대상 확인 필요</span>}
-              {m.context&&<span>지역·정책 · {m.context}</span>}
-              {m.release&&<span>보도자료 유사도 {m.release.similarity.toFixed(2)} · {m.release.phrase} · 단서 {m.release.anchor}</span>}
-              {m.ambiguous&&<span>모호한 표현 · {m.ambiguous} · {m.anchor||m.context||'추가 단서 없음'}</span>}
-              {m.against&&<span>제외 표현 · {m.against}</span>}
-              {m.feedback&&<span>{feedbackReason(m.feedback)}</span>}
-              {m.learned&&<span>{m.learned==='follow'?'추적':'제외'} 사례와 유사</span>}
-              {m.topic&&<span>유사도 {m.similarity?.toFixed(2)} · {m.topic}</span>}
-              {r.model==='keyword-only'?<span>키워드로만 선별</span>:<span>논조 · {m.tone}</span>}
-            </div>
-              {r.decisions.map((d,i)=><p key={i}>{date(d.at)} KST · {d.reviewer} · {choices[d.choice]} {d.reason}</p>)}
-              <div className="fm-tools pm-reason">
-                <input aria-label="판정 사유" className="pm-reason-field" disabled={busy||r.decisions.length>=20} maxLength={300} placeholder="판정할 때 남길 메모 (선택)" />
-                {!local&&<>{action('follow')}{action('mute')}</>}
+              <summary title="선별 근거와 판정 메모">
+                <span>선별 근거 · 판정 메모{r.decisions.length?' · 이력 '+r.decisions.length+'건':''}</span>
+                <Icon name="down" size={20}/>
+              </summary>
+              <div className="pm-explanation">
+                <b>선별 근거와 판정 메모</b>
+                <div className="pm-reasons">
+                  {m.hit?<span>검색어 · {m.hit}</span>:m.kind!=='exclude'&&<span>간접 후보 · 대상 확인 필요</span>}
+                  {m.context&&<span>지역·정책 · {m.context}</span>}
+                  {m.release&&<span>보도자료 유사도 {m.release.similarity.toFixed(2)} · {m.release.phrase} · 단서 {m.release.anchor}</span>}
+                  {m.ambiguous&&<span>모호한 표현 · {m.ambiguous} · {m.anchor||m.context||'추가 단서 없음'}</span>}
+                  {m.against&&<span>제외 표현 · {m.against}</span>}
+                  {m.feedback&&<span>{feedbackReason(m.feedback)}</span>}
+                  {m.learned&&<span>{m.learned==='follow'?'추적':'제외'} 사례와 유사</span>}
+                  {m.topic&&<span>유사도 {m.similarity?.toFixed(2)} · {m.topic}</span>}
+                  {r.model==='keyword-only'?<span>키워드로만 선별</span>:<span>논조 · {m.tone}</span>}
+                </div>
+                {r.decisions.map((d,i)=><p key={i}>{date(d.at)} KST · {d.reviewer} · {choices[d.choice]} {d.reason}</p>)}
+                <div className="fm-tools pm-reason">
+                  <input aria-label="판정 사유" className="pm-reason-field" disabled={busy||r.decisions.length>=20} maxLength={300} placeholder="판정할 때 남길 메모 (선택)" />
+                  {!local&&<>{action('follow')}{action('mute')}</>}
+                </div>
               </div>
             </details>
           </article>;
@@ -373,6 +413,7 @@ function Panel({open,domestic,demo=false}:{open:(draft:Draft)=>void;domestic:boo
     }}>다시 불러오기</button></div>}
     {!portal && working && <p role="status">프로필을 불러오고 있습니다.</p>}
     {portal && <>
+      {(edit||!watch)&&<div className="work-actions"><DeskLink domestic={domestic}/></div>}
       {edit && <form className="pm-panel" onSubmit={e=>{e.preventDefault();void submit();}}>
         <fieldset disabled={working}>
           <div className="fm-head"><h2>{editing?'선별 기준 수정':'선별 기준 설정'}</h2>
@@ -463,10 +504,7 @@ export function PressWorkspace({domestic}:{domestic:boolean}) {
   useEffect(()=>{if(isReady&&!hasToken&&draft&&!draft.batch.demo)setDraft(undefined);},[hasToken,isReady,draft]);
   return <div lang="ko">
     <div className={isReady&&!hasToken&&!domestic?undefined:"fm pm"} hidden={!!draft}>
-      {(domestic||hasToken)&&<header className="fm-head pm-title">
-        <h1>{domestic?'국내 기사 선별':'해외 기사 선별'} {isReady&&!hasToken&&<small>{domestic?'군포시 · 가상 예시':'가상 예시'}</small>}</h1>
-        <a className="pm-desk-link" href={domestic?'/monitor/':'/monitor/?scope=world'}>기사 검색·검수 <span aria-hidden="true">→</span></a>
-      </header>}
+      {(domestic||hasToken)&&<WorkTitle section={domestic?'국내 기사':'해외 기사'}>{domestic?'국내 기사 선별':'해외 기사 선별'} {isReady&&!hasToken&&<small>{domestic?'군포시 · 가상 예시':'가상 예시'}</small>}</WorkTitle>}
       {!isReady?<p role="status">권한을 확인하고 있습니다.</p>:hasToken?
         <Panel key="auth" domestic={domestic} open={d=>{setDraft(d);window.scrollTo(0,0);}}/>:
         domestic?<Panel key="guest" domestic demo open={d=>{setDraft(d);window.scrollTo(0,0);}}/>:

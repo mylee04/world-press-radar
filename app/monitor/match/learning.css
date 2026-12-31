@@ -1,7 +1,7 @@
-.pm .pm-learning {margin: 12px 0; padding: 12px 15px; border: 1px solid var(--line); border-radius: 12px; background: white; color: var(--muted); font-size: 13px; line-height: 1.65; word-break: keep-all}
+.pm .pm-learning {margin: 12px 0; padding: 12px 15px; border: 1px solid var(--line); border-radius: 4px; background: white; color: var(--muted); font-size: 14px; line-height: 1.65; word-break: keep-all}
 .pm-learning summary {color: var(--navy); font-size: 14px; font-weight: 650; cursor: pointer}
-.pm-learning summary span {display: inline-block; margin-left: 8px; font-size: 13px; font-weight: 500; color: var(--teal)}
-.pm-learning-results {display: flex; flex-wrap: wrap; gap: 6px 20px; padding: 9px 12px; background: var(--shade); border-radius: 8px}
+.pm-learning summary span {display: inline-block; margin-left: 8px; font-size: 14px; font-weight: 500; color: var(--accent)}
+.pm-learning-results {display: flex; flex-wrap: wrap; gap: 6px 20px; padding: 9px 12px; background: var(--shade); border-radius: 4px}
 .pm-learning-results b {color: var(--navy); margin-right: 4px}
 @media (max-width: 620px) {
   .pm-learning summary span {display: block; margin: 3px 0 0}

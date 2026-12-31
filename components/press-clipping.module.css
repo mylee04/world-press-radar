@@ -5,7 +5,7 @@
   padding:14px;
   margin:10px 0;
   background:var(--shade);
-  border-radius:10px;
+  border-radius:4px;
 }
 .tabs,.pager {
   display:grid;
@@ -15,10 +15,10 @@
 }
 .tabs {grid-template-columns:minmax(0,1fr) auto}
 .pager {grid-template-columns:auto minmax(100px,160px) auto;justify-content:center}
-.search {margin:12px 0;font-size:13px;color:var(--muted)}
+.search {margin:12px 0;font-size:14px;color:var(--muted)}
 .search form input {flex:1 1 220px}
 .single {border-top:1px solid var(--line);padding-top:12px;font-size:14px}
-.issue {margin-top:20px;padding-top:16px;border-top:2px solid var(--teal)}
+.issue {margin-top:20px;padding-top:16px;border-top:2px solid var(--accent)}
 .heading {
   display:flex;
   justify-content:space-between;
@@ -26,7 +26,7 @@
   flex-wrap:wrap;
   gap:6px;
   color:var(--muted);
-  font-size:13px;
+  font-size:14px;
 }
 .heading strong {font-size:18px;color:var(--navy)}
 .list {list-style:none;padding:0;margin:10px 0 16px}
@@ -44,10 +44,10 @@
   object-fit:contain;
   border:1px solid var(--line);
   background:var(--shade);
-  border-radius:6px;
+  border-radius:4px;
 }
 .list strong {display:block;margin-top:4px}
-.list li button {font-size:13px;min-height:34px;padding:6px 10px}
+.list li button {font-size:14px;min-height:34px;padding:6px 10px}
 @media(max-width:640px) {
   .files {grid-template-columns:1fr;padding:10px}
   .list li {grid-template-columns:1fr;gap:8px}

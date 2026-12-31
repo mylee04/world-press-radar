@@ -1,5 +1,4 @@
-.fm .pc-clip {padding:16px;border:1px solid var(--line);border-radius:12px;background:white;margin:16px 0}
-.pc-clip summary {color:var(--teal)}
+.pc-clip details summary {color:var(--accent)}
 .fm .pc-clip p {font-size:14px;color:var(--muted);margin:10px 0}
 .fm .pc-clip p[role=alert] {color:var(--warn)}
 .pc-clip input[type=file] {max-width:460px}
@@ -7,7 +6,7 @@
 .pc-editor {display:grid;grid-template-columns:minmax(0,1fr) minmax(290px,34%);gap:20px;align-items:start}
 .pc-page {position:relative;overflow:hidden;outline:1px solid var(--line);background:white}
 .pc-page canvas {display:block;width:100%;height:auto;touch-action:none;cursor:crosshair;user-select:none}
-.pc-page span {position:absolute;pointer-events:none;outline:2px solid var(--teal);box-shadow:0 0 0 3000px #122b3b69}
+.pc-page span {position:absolute;pointer-events:none;outline:2px solid var(--accent);box-shadow:0 0 0 3000px #192b4666}
 .pc-fields {display:grid;gap:10px}
 .pc-coordinates {display:grid;grid-template-columns:1fr 1fr;gap:8px}
 @media(max-width:760px){

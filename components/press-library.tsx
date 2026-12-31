@@ -1,5 +1,6 @@
 'use client';
 
+import { WorkTitle } from './work-ui';
 import { useEffect, useState } from 'react';
 import { sampleClip, sampleReport } from '@/lib/press-example';
 import { kst } from '@/lib/foreign-monitor';
@@ -66,9 +67,7 @@ export function PressLibrary(){
   const {isReady,hasToken}=useCustomerAccess();
   const [example,setExample]=useState<ClipPage>();
   return <div className="fm pl">
-    <div className="fm-head">
-      <div><h1>전자책 서가 <small>내부용</small></h1></div>
-    </div>
+    <WorkTitle section="전자책 서가">전자책 서가 <small>내부용</small></WorkTitle>
     <p>현재 계정에서 등록한 승인본을 최대 7일간 열람합니다. 기관 전산망 등록과 외부 발송은 별도로 확인하세요.</p>
     {!isReady?<p role="status">권한을 확인하고 있습니다.</p>:hasToken?<Catalog/>:
       <p className="pl-empty"><a href="/access/">로그인 후 서가 열기</a></p>}

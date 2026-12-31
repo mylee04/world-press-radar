@@ -1,13 +1,13 @@
-.fm .pr-check {background:#fff; margin:14px 0; padding:13px 16px; border:1px solid var(--line); border-radius:13px; color:var(--navy); font-size:13px; line-height:1.6}
+.fm .pr-check {background:#fff; margin:14px 0; padding:13px 16px; border:1px solid var(--line); border-radius:4px; color:var(--navy); font-size:14px; line-height:1.6}
 .pr-head {display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 16px}
 .pr-head strong {font-size:16px}
 .pr-head span, .pr-check .pr-details {color:var(--muted)}
-.fm .pr-check .pr-main {margin:7px 0 0; padding:7px 10px; border-radius:8px; background:var(--shade)}
+.fm .pr-check .pr-main {margin:7px 0 0; padding:7px 10px; border-radius:4px; background:var(--shade)}
 .pr-main b {margin-right:5px}
 .fm .pr-check[data-level=critical] .pr-main {color:#8b2919; background:#fcebe6}
 .fm .pr-check[data-level=review] .pr-main {color:#724207; background:#fff3d7}
 .pr-check .pr-details {margin-top:7px}
-.pr-details summary {color:var(--teal)}
+.pr-details summary {color:var(--accent)}
 .pr-details ul {margin:0; padding-left:18px}
 .pr-details li[data-level=critical] {color:#8b2919}
 .pr-details dl {display:grid; grid-template-columns:100px minmax(0,1fr); gap:7px 12px; padding-block:10px; margin:9px 0; border-block:1px solid var(--line)}

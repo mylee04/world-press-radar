@@ -1,5 +1,6 @@
 'use client';
 
+import { WorkTitle } from './work-ui';
 import { useEffect, useRef, useState } from 'react';
 import { useCustomerAccess } from './customer-access-provider';
 import { PolicyCoverage } from './policy-coverage';
@@ -118,9 +119,8 @@ function Workspace({demo,initial,showExamples}:{demo:boolean;initial:Kind;showEx
     }else void update(command);
   }
   return <div className="fm an">
-    <header className="fm-head">
-      <div>
-        <h1>정책 보도와 홍보 성과 {demo&&<small>가상 예시</small>}</h1></div>
+    <WorkTitle section="정책·홍보 분석">정책 보도와 홍보 성과 {demo&&<small>가상 예시</small>}</WorkTitle>
+    <header className="fm-head work-actions">
       <div className="fm-tools">
         {showExamples&&<button disabled={busy} onClick={showExamples}>{demo?'내 분석으로 돌아가기':'예시 보기'}</button>}
         {demo&&!showExamples&&<a href="/access/">로그인 후 등록하기</a>}

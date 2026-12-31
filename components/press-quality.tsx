@@ -1,5 +1,6 @@
 'use client';
 
+import { WorkTitle } from './work-ui';
 import { useEffect, useState } from 'react';
 import { useCustomerAccess } from './customer-access-provider';
 import { PressEvaluation } from './press-evaluation';
@@ -289,7 +290,7 @@ function ComparisonForm({signedIn}:{signedIn:boolean}){
 export function PressQuality(){
   const {hasToken,isReady}=useCustomerAccess();
   return <div className="fm pq">
-    <div className="fm-head"><h1>기사 선별과 납품 검증</h1></div>
+    <WorkTitle section="업무 도구">기사 선별과 납품 검증</WorkTitle>
     <PressClipping/>
     <PressBroadcast/>
     {isReady&&<ComparisonForm signedIn={hasToken} key={String(hasToken)}/>}
