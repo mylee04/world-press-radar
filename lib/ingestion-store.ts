@@ -1024,6 +1024,7 @@ export interface NewsApiDashboardSummaryResult {
 }
 
 export async function readNewsArticlesForApi(options: {
+  monitorView?: boolean;
   domesticPublishersOnly?: boolean;
   sourceNames?: string[];
   countries?: string[];

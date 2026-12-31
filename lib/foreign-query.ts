@@ -4,7 +4,7 @@ import { readBatch, terms } from './foreign-monitor';
 
 export type Query = { keywords: string; from: string; to: string; cutoff?: string };
 export function apiSearch(query: Query, offset: number) {
-  const p = new URLSearchParams({ limit: '100', offset: String(offset) });
+  const p = new URLSearchParams({ limit: '100', offset: String(offset), view: 'monitor' });
   const keys = terms(query.keywords);
   for (const key of keys) p.append('keyword', key);
   if (!keys.length || !parseNewsKeywords(p)) throw new Error('검색어를 1~30개, 각 80자 이내로 입력하세요.');

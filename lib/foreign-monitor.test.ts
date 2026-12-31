@@ -26,6 +26,7 @@ test('foreign publisher with Korean subject stays in scope across the KST date b
   assert.deepEqual(query.searchParams.getAll('keyword'), ['ソウル','Seoul']);
   assert.equal(query.searchParams.get('publication_from'), source.publicationDatetime.replace('Z','.000Z'));
   assert.equal(query.searchParams.get('offset'), '100');
+  assert.equal(query.searchParams.get('view'), 'monitor');
   assert.throws(() => apiSearch({...filter,keywords:','},0));
   const chosen = selectEntries(sampleBatch().entries, {...filter,keywords:''});
   assert.equal(chosen.length, 11);

@@ -54,3 +54,45 @@ test('articles and totals share keyword and scope predicates, keeping publisher 
     ['Korea', 'United States'], ['Korea', null],
   ]);
 });
+
+test('desk pagination skips the second connection and keeps the extra row out of results', async () => {
+  const calls:string[]=[];
+  let rows=3, connections=0;
+  const pool={
+    async connect(){ connections++; throw Error('Unexpected count query'); },
+    async query(text:string) {
+      calls.push(text);
+      return {rows:Array.from({length:rows},(_,i)=>({
+        id:String(i),source:'wire',title:'군포시',url:'https://example.org/'+i,
+        created_at:'2026-12-30T0'+i+':00:00Z',topics:['교통'],primary_topic:'교통',feed_categories:['지역','지역'],
+      }))};
+    },
+  } as unknown as Pool;
+  const run=(keywords:string[],offset=0)=>readNewsArticlesForApiWithDeps({
+    getPool:()=>pool,ensureSchema:async()=>{},poolDisabledReason:'',
+    apiSnippetMaxChars:120,newsApiMaxFutureMinutes:5,validNewsSectionList:[],
+    customerVisibleTitleQualitySql:'true',buildCustomerVisibleTitleQualitySql:()=> 'true',
+    normalizeStoredSectionValue:()=> 'others',
+  },{monitorView:true,keywords,offset,limit:2,countries:['Korea'],domesticPublishersOnly:true});
+  const first=await run(['군포시','금정역 2']);
+  assert.match(calls[0],/e.title_original like any/);
+  assert.match(calls[0],/e.snippet_original like any/);
+  assert.match(calls[0],/lower\(trim\(e.source_country\)\)/);
+  assert.match(calls[0],/e.country = any/);
+  assert.deepEqual(first.items.map(i=>i.id),['0','1']);
+  assert.deepEqual(first.items[0].topics,['교통']);
+  assert.deepEqual(first.items[0].sourceCategories,['지역']);
+  assert.equal(first.generatedAt,'2026-12-30T01:00:00.000Z');
+  assert.deepEqual([first.hasMore,first.totalCount,first.totalCountIsEstimate],[true,3,true]);
+  rows=2;
+  const last=await run(['서울','Seoul'],2);
+  assert.match(calls[1],/e.title_original ilike any/);
+  assert.deepEqual([last.hasMore,last.totalCount,last.totalCountIsEstimate],[false,4,false]);
+  rows=0;
+  const past=await run(['서울'],100);
+  assert.deepEqual([past.hasMore,past.totalCountIsEstimate,past.generatedAt],[false,true,null]);
+  const empty=await run(['서울']);
+  assert.deepEqual([empty.hasMore,empty.totalCount,empty.totalCountIsEstimate],[false,0,false]);
+  assert.equal(calls.length,4);
+  assert.equal(connections,0);
+});

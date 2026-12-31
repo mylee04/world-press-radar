@@ -15,18 +15,23 @@ type Log={articles:Record<string,Evidence & Sightings>; scans:Run[]; truncated?:
 export function webKey(profile:string,url:string) {
   return createHash('sha256').update(profile+'\n'+evidenceIdentity(url)).digest('hex');
 }
-function read(file:string,now:number):Log {
+function read(file:string,now:number):{data:Log;pruned:boolean} {
   let data:Log;
   try {data=JSON.parse(readFileSync(file,'utf8'));}
   catch(e){
-    if((e as NodeJS.ErrnoException).code==='ENOENT')return {articles:{},scans:[]};
+    if((e as NodeJS.ErrnoException).code==='ENOENT')return {data:{articles:{},scans:[]},pruned:false};
     throw e;
   }
   const cutoff=now-week;
-  for(const [key,row] of Object.entries(data.articles))if(row.collected<=cutoff)delete data.articles[key];
+  let pruned=false;
+  for(const key of Object.keys(data.articles))if(data.articles[key].collected<=cutoff){
+    delete data.articles[key];
+    pruned=true;
+  }
+  const scans=data.scans.length;
   data.scans=data.scans.filter(s=>s.at>cutoff);
-  if(data.truncated && data.truncated<=cutoff)delete data.truncated;
-  return data;
+  if(data.truncated && data.truncated<=cutoff){delete data.truncated;pruned=true;}
+  return {data,pruned:pruned||data.scans.length!==scans};
 }
 function write(file:string,data:Log){
   const tmp=file+'.'+randomUUID()+'.tmp';
@@ -36,13 +41,13 @@ function write(file:string,data:Log){
   }finally{rmSync(tmp,{force:true});}
 }
 export function expireEvidence(file:string,now:number){
-  const data=read(file,now);
+  const {data,pruned}=read(file,now);
   if(!data.scans.length)rmSync(file,{force:true});
-  else write(file,data);
+  else if(pruned)write(file,data);
 }
 // A later editorial decision or a new model run must not improve the historical prediction.
 export function observe(file:string,w:BriefWatch,batch:Screened[]|null,now:number){
-  const data=read(file,now);
+  const {data}=read(file,now);
   const track=w.input==='kr'&&w.auto&&w.desk?.schedule.daily&&w.desk.schedule.enabled;
   // Keep IDs monotonic across the rolling seven-day retention window.
   const n=(data.lastCycle??0)+1;
@@ -75,7 +80,7 @@ export function observe(file:string,w:BriefWatch,batch:Screened[]|null,now:numbe
 export function lookupEvidence(file:string,w:BriefWatch,keys:string[],now:number,day?:string){
   if(!Array.isArray(keys)||keys.length>5000||keys.some(k=>typeof k!=='string'||!/^[0-9a-f]{64}$/.test(k)))
     throw Error('정답표 식별값을 확인하세요. 운영 대조는 최대 5,000건입니다.');
-  const data=read(file,now);
+  const {data}=read(file,now);
   const first=data.scans[0]?.at;
   const last=data.scans.at(-1)?.at;
   const ok=data.scans.filter(r=>!r.error);

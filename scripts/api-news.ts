@@ -536,6 +536,13 @@ const openApiSpec = {
             description: 'Pagination offset.'
           },
           {
+            name: 'view',
+            in: 'query',
+            schema: { type: 'string', enum: ['full', 'monitor'], default: 'full' },
+            required: false,
+            description: 'The monitor view uses stored classifications and skips the full count. Use hasMore for pagination. total may be an estimate and generatedAt reflects only this page.'
+          },
+          {
             name: 'hours',
             in: 'query',
             schema: { type: 'integer', minimum: 1, maximum: 720 },
@@ -2182,6 +2189,7 @@ const server = createServer(async (req: IncomingMessage, res: ServerResponse) =>
       }
 
       const news = await readNewsArticlesForApi({
+        monitorView: url.searchParams.get('view') === 'monitor',
         sourceNames,
         countries,
         sections,

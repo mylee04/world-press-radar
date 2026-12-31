@@ -73,6 +73,12 @@ function truncateText(value: string, maxChars: number): string {
   return truncatePersistedText(value, maxChars);
 }
 
+// Hangul syllables have no case. Avoid lowercasing every title and snippet for
+// these literal searches. Mixed scripts and wildcard queries still use ILIKE.
+function hangulTerm(value: string): boolean {
+  return /^[가-힣0-9 ]+$/u.test(value) && /[가-힣]/u.test(value);
+}
+
 function parseNewsApiFilterList(values: string[] | undefined): string[] {
   return [
     ...new Set(
@@ -84,12 +90,14 @@ function parseNewsApiFilterList(values: string[] | undefined): string[] {
   ];
 }
 
-function mapRowToNewsApiItem(row: NewsApiReadRow, deps: Pick<ReadStoreDeps, 'apiSnippetMaxChars' | 'normalizeStoredSectionValue'>): NewsApiItem {
+function mapRowToNewsApiItem(row: NewsApiReadRow, deps: Pick<ReadStoreDeps, 'apiSnippetMaxChars' | 'normalizeStoredSectionValue'>, monitorView: boolean): NewsApiItem {
   const url = decodeHtmlEntities(row.url);
   const title = normalizeArticleTitle(row.title || '', url);
   const snippetText = row.snippet_original ? normalizeHtmlText(row.snippet_original) : '';
   const snippet = snippetText ? truncateText(snippetText, deps.apiSnippetMaxChars) : null;
-  const taxonomy = buildArticleTaxonomy({
+  // Monitoring consumes the article and source metadata. Its own screening
+  // runs separately, so don't reclassify every row during pagination.
+  const taxonomy = monitorView ? null : buildArticleTaxonomy({
     storedSection: row.section,
     sourceCategories: row.feed_categories,
     source: row.source,
@@ -99,13 +107,13 @@ function mapRowToNewsApiItem(row: NewsApiReadRow, deps: Pick<ReadStoreDeps, 'api
   });
   const storedTopics = normalizeSourceCategories(row.topics);
   const storedSections = normalizeSourceCategories(row.sections_normalized) as NewsSection[];
-  const resolvedPrimarySection = deps.normalizeStoredSectionValue(row.primary_section) !== 'others'
-    ? deps.normalizeStoredSectionValue(row.primary_section)
-    : taxonomy.primarySection;
+  const primary = deps.normalizeStoredSectionValue(row.primary_section);
+  const resolvedPrimarySection = primary !== 'others'
+    ? primary : taxonomy?.primarySection ?? deps.normalizeStoredSectionValue(row.section);
   const resolvedSections = storedSections.length > 0
     ? storedSections.map((section) => deps.normalizeStoredSectionValue(section))
-    : taxonomy.sections;
-  const resolvedTopics = storedTopics.length > 0 ? storedTopics : taxonomy.topics;
+    : taxonomy?.sections ?? [resolvedPrimarySection];
+  const resolvedTopics = storedTopics.length > 0 ? storedTopics : taxonomy?.topics ?? [];
   const storedPrimaryTopic = (row.primary_topic || '').trim() || null;
 
   return {
@@ -120,9 +128,9 @@ function mapRowToNewsApiItem(row: NewsApiReadRow, deps: Pick<ReadStoreDeps, 'api
     language: row.language,
     primarySection: resolvedPrimarySection,
     sections: resolvedSections,
-    primaryTopic: storedPrimaryTopic || resolvedTopics[0] || taxonomy.primaryTopic,
+    primaryTopic: storedPrimaryTopic || resolvedTopics[0] || taxonomy?.primaryTopic || null,
     topics: resolvedTopics,
-    sourceCategories: taxonomy.sourceCategories,
+    sourceCategories: taxonomy?.sourceCategories ?? normalizeSourceCategories(row.feed_categories),
     publicationDatetime: row.publication_datetime,
     createdAt: row.created_at,
     updatedAt: row.updated_at
@@ -157,6 +165,7 @@ async function readNewsApiMetaWithTimeout(
 export async function readNewsArticlesForApiWithDeps(
   deps: ReadStoreDeps,
   options: {
+    monitorView?: boolean;
     domesticPublishersOnly?: boolean;
     sourceNames?: string[];
     countries?: string[];
@@ -233,22 +242,24 @@ export async function readNewsArticlesForApiWithDeps(
   }
 
   if (query) {
+    const match = hangulTerm(query) ? 'like' : 'ilike';
     params.push(`%${query}%`);
     whereClauses.push(
       `and (
-        e.title_original ilike $${params.length}
-        or e.source ilike $${params.length}
-        or coalesce(e.country, '') ilike $${params.length}
-        or coalesce(array_to_string(e.feed_categories, ' '), '') ilike $${params.length}
+        e.title_original ${match} $${params.length}
+        or e.source ${match} $${params.length}
+        or coalesce(e.country, '') ${match} $${params.length}
+        or coalesce(array_to_string(e.feed_categories, ' '), '') ${match} $${params.length}
       )`
     );
   }
 
   if (options.keywords?.length) {
+    const match = options.keywords.every(hangulTerm) ? 'like' : 'ilike';
     params.push(options.keywords.map(toKeywordPattern));
     whereClauses.push(`and (
-      e.title_original ilike any($${params.length}::text[])
-      or e.snippet_original ilike any($${params.length}::text[])
+      e.title_original ${match} any($${params.length}::text[])
+      or e.snippet_original ${match} any($${params.length}::text[])
     )`);
   }
 
@@ -329,7 +340,8 @@ export async function readNewsArticlesForApiWithDeps(
       `,
       rowParams
     ),
-    readNewsApiMetaWithTimeout(
+    // A page already includes one extra row to determine hasMore.
+    options.monitorView ? null : readNewsApiMetaWithTimeout(
       db,
       `
         select
@@ -345,7 +357,7 @@ export async function readNewsArticlesForApiWithDeps(
 
   const hasMore = rowResult.rows.length > limit;
   const visibleRows = hasMore ? rowResult.rows.slice(0, limit) : rowResult.rows;
-  const items = visibleRows.map((row) => mapRowToNewsApiItem(row, deps));
+  const items = visibleRows.map((row) => mapRowToNewsApiItem(row, deps, !!options.monitorView));
   const fallbackGeneratedAt = visibleRows.reduce<string | null>((latest, row) => {
     if (!row.created_at) return latest;
     if (!latest) return row.created_at;
@@ -359,7 +371,7 @@ export async function readNewsArticlesForApiWithDeps(
   return {
     storage: 'postgres',
     totalCount,
-    totalCountIsEstimate: !metaRow,
+    totalCountIsEstimate: !metaRow && (!options.monitorView || hasMore || (offset > 0 && !visibleRows.length)),
     hasMore,
     generatedAt: metaRow?.generated_at
       ? new Date(metaRow.generated_at).toISOString()

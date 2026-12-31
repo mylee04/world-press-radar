@@ -125,6 +125,7 @@ async function source(p:Policy,w:BriefWatch){
     return {items, feeds, partial:feeds.some(f=>f.status!=='ok')};
   }
   const result=await readNewsArticlesForApi({
+    monitorView:true,
     domesticPublishersOnly:w.input==='kr-news',
     sourceNames:p.allowedSources, countries:p.allowedCountries, sections:p.allowedSections,
     languages:p.allowedLanguages, hours:24, limit:Math.min(p.maxLimit,200),

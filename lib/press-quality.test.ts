@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import type { IncomingMessage } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -119,7 +119,11 @@ test('full scan evidence preserves first predictions beyond 200 exclusions and s
     assert.throws(()=>liveInput(gold,{...evidence,successes:0},start,end));
     assert.throws(()=>lookupEvidence(file,w,['__proto__'],start+4));
     await assert.rejects(evidenceKeys(w.id,[{...gold[0],kind:'print'}]));
+    const original=statSync(file).ino;
+    expireEvidence(file,start+day);
+    assert.equal(statSync(file).ino,original);
     expireEvidence(file,start+7*day+1);
+    assert.equal(Object.keys(JSON.parse(readFileSync(file,'utf8')).articles).length,0);
     assert.equal(lookupEvidence(file,w,keys,start+7*day+1).total,0);
     expireEvidence(file,start+7*day+3);
     assert.equal(existsSync(file),false);
