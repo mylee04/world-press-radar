@@ -30,7 +30,7 @@ button,input,select,textarea {font:inherit;letter-spacing:inherit}
 .work-brand::before {content:"";background:url('./icon.svg') no-repeat center/contain;width:46px;height:46px}
 .work-brand small {display:block;font-size:11px;letter-spacing:.167em;text-transform:uppercase;font-weight:640;margin-top:4px;color:#30558a}
 .work-brand:hover {text-decoration:none}
-.work-sections {gap:clamp(22px,3.3vw,52px);font-size:18px;font-weight:680;color:#1b273a}
+.work-sections {gap:clamp(18px,2.45vw,38px);font-size:18px;font-weight:680;color:#1b273a}
 .work-sections>a,.work-tools summary {display:inline-flex;align-items:center;min-height:83px;position:relative}
 .work-nav a:hover,.work-tools summary:hover,.work-tools[open] summary {color:var(--accent)}
 .work-sections>a[aria-current],.work-tools[data-current=true] summary {color:var(--accent);font-weight:760}
@@ -81,7 +81,7 @@ button,input,select,textarea {font:inherit;letter-spacing:inherit}
   .work-brand small {font-size:10px;letter-spacing:.14em}
   .work-brand::before {width:40px;height:40px}
   .work-account {gap:10px;font-size:14px}
-  .work-sections {gap:2.1vw;font-size:17px}
+  .work-sections {gap:1.45vw;font-size:16px}
   .work-title::before {background-size:auto 87%,cover;background-position:calc(50% + 27vw) bottom,center}
 }
 @media(max-width:940px) {
@@ -95,6 +95,9 @@ button,input,select,textarea {font:inherit;letter-spacing:inherit}
   .work-title h1 {font-size:32px}
   .work-title::before {background-size:68vw auto,cover;background-position:calc(50% + 24vw) bottom,center}
   .work-footer>div {gap:20px}
+}
+@media(max-width:760px) {
+  .work-nav .wide-label {display:none}
 }
 @media(max-width:660px) {
   .work-title {min-height:109px;margin-bottom:16px}
@@ -126,7 +129,7 @@ button,input,select,textarea {font:inherit;letter-spacing:inherit}
 @media(max-width:380px) {
   .work-account svg {display:none}
   .work-nav .work-brand {font-size:17px;gap:4px}
-  .work-sections {font-size:14px}
+  .work-sections {font-size:14px;gap:4px}
   .work-title h1 {font-size:24px}
   .work-account {font-size:13px}
 }

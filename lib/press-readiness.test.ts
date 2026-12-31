@@ -66,7 +66,8 @@ test('scheduled alerts respect activation, grace time, elapsed deadlines and nex
   assert.match(messages(i),/미생성/);
   assert.match(messages(i,kst('08:00')),/마감 경과/);
   board.since=kst('07:45');
-  assert.doesNotMatch(messages(i),/미생성/);
+  assert.match(messages(i),/집계 이후 자동 준비/);
+  assert.match(messages(i),/초안이 없습니다/);
   board.since=undefined;
   assert.match(messages(i),/누락 여부를 확인할 수 없습니다/);
   board.schedule.enabled=false;

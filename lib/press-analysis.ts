@@ -1,6 +1,6 @@
 import { canonicalArticleUrl } from './foreign-stories';
 import { normalize } from './foreign-monitor';
-import { dot, lastChoice, semanticInput, type Corpus, type Screened, type Watch } from './press-match';
+import { dot, koreanNamePattern, lastChoice, semanticInput, type Corpus, type Screened, type Watch } from './press-match';
 
 export type Relevance='candidate'|'confirmed'|'rejected';
 export type AnalysisHit={
@@ -79,6 +79,8 @@ const letters=/[\p{L}\p{N}]/u;
 function mentions(title:string,term:string){
   const text=normalize(title).replace(/\s+/g,' ');
   const query=normalize(term).replace(/\s+/g,' ');
+  const korean=koreanNamePattern(query);
+  if(korean)return new RegExp(korean,'u').test(text);
   let i=text.indexOf(query);
   while(i>=0){
     const next=text[i+query.length]??'';

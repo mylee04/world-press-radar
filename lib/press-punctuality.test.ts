@@ -19,13 +19,15 @@ function report(issue:Issue,status:Brief['status']):Brief {
     partial:false,rows:[],edits:[],reviewer:'',basis:'',history:[]};
 }
 
-test('counts missed editions starting at the KST preparation cutoff, skipping weekends and future deadlines',()=>{
+test('counts current editions activated before their KST deadline, skipping weekends and future deadlines',()=>{
   const w=watch(friday.prepare);
   assert.deepEqual(deliverySlots(w,monday.due-1).map(s=>s.key),[issueKey(friday)]);
   const slots=deliverySlots(w,monday.due);
   assert.deepEqual(slots.map(s=>s.key),[issueKey(friday),issueKey(monday)]);
   assert.equal(punctuality(slots,friday.due,evening.due,monday.due).missing,2);
-  assert.deepEqual(deliverySlots(watch(friday.prepare+1),monday.due),slots.slice(1));
+  assert.deepEqual(deliverySlots(watch(friday.prepare+1),monday.due),slots);
+  assert.deepEqual(deliverySlots(watch(friday.due-1),monday.due),slots);
+  assert.deepEqual(deliverySlots(watch(friday.due),monday.due),slots.slice(1));
   assert.equal(deliverySlots(w,friday.prepare+week).some(s=>s.key===issueKey(friday)),false);
 });
 

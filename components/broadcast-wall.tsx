@@ -2,14 +2,17 @@
 
 import { useEffect, useRef, useState } from 'react';
 import {
-  broadcastEmbed, defaultStations, maxStations, restoreStations, stations, type Station,
+  broadcastEmbed, broadcastKind, broadcastRefreshSeconds, chungnamStations, defaultStations,
+  maxStations, recoveryDelay, restoreStations, stations, type BroadcastSnapshot, type Station,
 } from '@/lib/news-broadcasts';
+import { withBasePath } from '@/lib/site-paths';
 import { Icon } from './work-ui';
 
 type Player = {
   mute:()=>void;
   unMute:()=>void;
   isMuted:()=>boolean;
+  getVideoUrl:()=>string;
   pauseVideo:()=>void;
   destroy:()=>void;
 };
@@ -19,8 +22,11 @@ type YouTube = {Player:new (frame:HTMLIFrameElement, options:{events:{
   onStateChange:(event:{data:number})=>void;
 }})=>Player};
 type YouTubeWindow = Window & {YT?:YouTube;onYouTubeIframeAPIReady?:()=>void};
-type Status = 'loading'|'ready'|'playing'|'paused'|'unavailable';
-const states = {loading:'연결 중', ready:'재생 대기', playing:'재생 중', paused:'일시정지', unavailable:'외부 재생 제한'};
+const states = {
+  loading:'연결 중', ready:'재생 대기', playing:'재생 중', paused:'일시정지', buffering:'버퍼링 중',
+  ended:'재생 종료', timeout:'재연결 대기', unavailable:'연결 불가',
+};
+type Status = keyof typeof states;
 const storageKey = 'wpr-broadcast-channels-v1';
 let api:Promise<YouTube>|undefined;
 
@@ -61,14 +67,18 @@ function Sound({on}:{on:boolean}) {
   </svg>;
 }
 
-function Channel({station,players,audible,onSound}:{
+function Channel({station,players,audible,onSound,snapshot}:{
   station:Station;
   players:Map<string,Player>;
   audible:boolean;
   onSound:(key:string)=>void;
+  snapshot?:BroadcastSnapshot;
 }) {
   const [status,setStatus]=useState<Status>('loading');
   const [attempt,retry]=useState(0);
+  const [videoUrl,setVideoUrl]=useState('');
+  const kind=broadcastKind(station,videoUrl,snapshot);
+  const retries=useRef(0);
   const slot=useRef<HTMLDivElement>(null);
   const link='https://www.youtube.com/channel/'+station.id+'/live';
   useEffect(()=>{
@@ -76,9 +86,13 @@ function Channel({station,players,audible,onSound}:{
     if (!host) return;
     let disposed=false;
     let player:Player|undefined;
+    let recovery:number|undefined;
+    let reasonPending:Status|undefined;
     function release() {
+      if (disposed) return;
       disposed=true;
       clearTimeout(timer);
+      clearTimeout(recovery);
       players.delete(station.key);
       player?.destroy();
       player=undefined;
@@ -86,10 +100,27 @@ function Channel({station,players,audible,onSound}:{
     }
     function fail() {
       if (disposed) return;
+      setVideoUrl('');
       setStatus('unavailable');
       release();
     }
-    const timer=window.setTimeout(fail,23000);
+    function recover(reason:'buffering'|'ended'|'timeout') {
+      if (disposed || reasonPending===reason) return;
+      clearTimeout(recovery);
+      reasonPending=reason;
+      setStatus(reason);
+      setVideoUrl('');
+      const delay=recoveryDelay(reason,retries.current);
+      recovery=window.setTimeout(()=>{
+        if (disposed) return;
+        if (delay===null || document.hidden) return fail();
+        retries.current++;
+        release();
+        retry(n=>n+1);
+      },delay ?? (reason==='buffering'?25000:5000));
+    }
+    const timer=window.setTimeout(()=>recover('timeout'),23000);
+    setVideoUrl('');
     setStatus('loading');
     loadPlayer().then(YT=>{
       if (disposed) return;
@@ -104,18 +135,27 @@ function Channel({station,players,audible,onSound}:{
         onReady:()=>{
           if (disposed || !player) return;
           clearTimeout(timer);
+          clearTimeout(recovery);
+          reasonPending=undefined;
           player.mute();
           players.set(station.key,player);
+          setVideoUrl(player.getVideoUrl());
           setStatus('ready');
         },
         onError:fail,
         onStateChange:({data})=>{
           if (disposed) return;
+          if (data===0) return recover('ended');
+          if (data===3) return recover('buffering');
+          if (data!==1 && data!==2 && data!==5) return;
+          clearTimeout(recovery);
+          reasonPending=undefined;
+          setVideoUrl(player?.getVideoUrl() || '');
           if (data===1) {
             if (document.hidden) player?.pauseVideo();
             else setStatus('playing');
           } else if (data===2) setStatus('paused');
-          else if (data===0 || data===5) setStatus('ready');
+          else setStatus('ready');
         },
       }});
     }).catch(fail);
@@ -124,9 +164,9 @@ function Channel({station,players,audible,onSound}:{
   return <article className="bw-channel" data-audible={audible} aria-label={station.name}>
     <header>
       <h2>{station.name}</h2>
-      <span className="bw-status" data-status={status}>{states[status]}</span>
+      <span className="bw-status" data-status={status}>{kind && <b>{kind} · </b>}{states[status]}</span>
       <div className="bw-controls">
-        {status!=='unavailable'&&<button type="button" disabled={status==='loading'} aria-pressed={audible}
+        {status!=='unavailable'&&<button type="button" disabled={status==='loading'||status==='timeout'} aria-pressed={audible}
           aria-label={station.name+' 소리'} onClick={()=>onSound(audible?'':station.key)}>
           <Sound on={audible}/>{audible?'소리 끄기':'소리 켜기'}
         </button>}
@@ -137,14 +177,15 @@ function Channel({station,players,audible,onSound}:{
     {status==='unavailable'&&<div className="bw-video bw-fallback">
       <strong>여기서 방송을 열 수 없습니다.</strong>
       <p>방송 편성, 지역 또는 네트워크 설정에 따라 재생이 제한될 수 있습니다.</p>
-      <div><a href={link} target="_blank" rel="noopener">공식 YouTube 열기 ↗</a>
-        <button type="button" onClick={()=>retry(n=>n+1)}>다시 연결</button></div>
+      <div><a href={'https://www.youtube.com/channel/'+station.id} target="_blank" rel="noopener">공식 YouTube 열기 ↗</a>
+        <button type="button" onClick={()=>{retries.current=0;retry(n=>n+1);}}>다시 연결</button></div>
     </div>}
   </article>;
 }
 
 export function BroadcastWall() {
   const [selected,setSelected]=useState<Station[]>([]);
+  const [snapshot,setSnapshot]=useState<BroadcastSnapshot>();
   const [sound,setSound]=useState('');
   const [full,setFull]=useState(false);
   const [expanded,setExpanded]=useState(false);
@@ -152,6 +193,41 @@ export function BroadcastWall() {
   const wall=useRef<HTMLElement>(null);
   const [players]=useState(()=>new Map<string,Player>());
   const maxed=selected.length>=maxStations;
+  useEffect(()=>{
+    let timer:number|undefined;
+    let pending:AbortController|undefined;
+    let disabled=false;
+    async function refresh() {
+      clearTimeout(timer);
+      pending?.abort();
+      if (disabled) return;
+      setSnapshot(previous=>previous && Date.now()-previous.checkedAt < broadcastRefreshSeconds*1000 ? previous : undefined);
+      if (document.hidden) return;
+      const request=new AbortController();
+      pending=request;
+      let next=30000;
+      try {
+        const response=await fetch(withBasePath('/monitor/live/status/')!,{
+          signal:AbortSignal.any([request.signal,AbortSignal.timeout(12000)]),
+        });
+        if (response.status===204) { disabled=true;return; }
+        if (!response.ok) throw Error();
+        const current:BroadcastSnapshot=await response.json();
+        if (request.signal.aborted) return;
+        if (!Array.isArray(current?.items) || !Number.isFinite(current.checkedAt)) throw Error();
+        setSnapshot(Date.now()-current.checkedAt < broadcastRefreshSeconds*1000 ? current : undefined);
+        next=Math.min(broadcastRefreshSeconds*1000,Math.max(15000,current.checkedAt+broadcastRefreshSeconds*1000-Date.now()));
+      } catch { if (!request.signal.aborted) setSnapshot(undefined); }
+      if (!request.signal.aborted) timer=window.setTimeout(refresh,next);
+    }
+    void refresh();
+    document.addEventListener('visibilitychange',refresh);
+    return ()=>{
+      document.removeEventListener('visibilitychange',refresh);
+      clearTimeout(timer);
+      pending?.abort();
+    };
+  },[]);
   function change(next:Station[]) {
     setSelected(next);
     if (!next.some(s=>s.key===sound)) setSound('');
@@ -210,6 +286,8 @@ export function BroadcastWall() {
       <h1><svg width="27" height="27" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="1.8" aria-hidden="true">
         <rect x="2" y="4" width="20" height="14" rx="2"/><path d="M7 21h10M10 8l5 3-5 3z"/></svg>국내 방송 모니터</h1>
       <div className="bw-actions">
+        <button type="button" onClick={()=>change(defaultStations)}>기본 4개</button>
+        <button type="button" onClick={()=>change(chungnamStations)}>충남도 5개</button>
         <button type="button" onClick={()=>choose('')}><Sound on={false}/>전체 음소거</button>
         <button type="button" onClick={toggleScreen}>
           <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" strokeWidth="2" fill="none"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg>
@@ -225,15 +303,16 @@ export function BroadcastWall() {
           {active&&<Icon name="check" size={15}/>}{s.name}
         </button>;
       })}
-      <button type="button" className="bw-reset" onClick={()=>change(defaultStations)}>기본 4개</button>
     </div>
     <div className="bw-help">
       <span>채널 <b>{selected.length} / {maxStations}</b>{maxed?' · 다른 채널을 고르려면 하나를 해제하세요.':' · 각 영상에서 재생을 눌러 주세요.'}</span>
-      <span>공식 YouTube의 최근 방송입니다. 다시보기가 포함될 수 있습니다.</span>
+      <span>{snapshot?.items.length
+        ? '방송사 옆의 생방송 표시는 최근 5분 이내 YouTube 확인 결과입니다.'
+        : '실시간 여부 미확인 · 다시보기가 포함될 수 있습니다.'}</span>
     </div>
     {notice&&<p role="status">{notice}</p>}
     <div className="bw-grid" data-count={selected.length}>
-      {selected.map(station=><Channel key={station.key} station={station} players={players}
+      {selected.map(station=><Channel key={station.key} station={station} players={players} snapshot={snapshot}
         audible={sound===station.key} onSound={choose}/>)}
     </div>
   </section>;

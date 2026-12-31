@@ -1,3 +1,4 @@
+import { parsePressAccess, type PressAccess } from '@/lib/press-access';
 import { pressRequest, startMonitoring } from '@/lib/press-service';
 import {
   readNewsArticlesForApi,
@@ -68,6 +69,7 @@ type ApiRateLimitDecision = {
 type ApiPolicyRole = 'read' | 'admin';
 
 type ApiAuthPolicy = {
+  pressAccess?: PressAccess;
   token: string;
   tokenHash: string;
   tenant: string | null;
@@ -224,6 +226,7 @@ function parseTokenPolicies(): ApiAuthPolicy[] {
           tokenHash: createHash('sha256').update(token).digest('hex'),
           tenant: String(((item as { tenant?: unknown }).tenant ?? '').toString().trim()) || null,
           roles,
+          pressAccess: parsePressAccess((item as { pressAccess?: unknown }).pressAccess),
           allowedCountries: normalizePolicyFilterValue((item as { allowedCountries?: unknown }).allowedCountries),
           allowedSources: normalizePolicyFilterValue((item as { allowedSources?: unknown }).allowedSources),
           allowedSections: normalizePolicyFilterValue((item as { allowedSections?: unknown }).allowedSections),

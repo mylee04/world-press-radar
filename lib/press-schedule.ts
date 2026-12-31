@@ -96,3 +96,23 @@ function nearby(s: Schedule, now: number, next: boolean): Issue {
 
 export const nextIssue = (s: Schedule, now: number) => nearby(s,now,true);
 export const latestPrepared = (s: Schedule, now: number) => nearby(s,now,false);
+
+// A schedule activated during the review window still owes this edition.
+// Activating it after the deadline must not create a retroactive obligation.
+export function activeIssue(i:Issue,since:number){
+  return i.prepare>=since || i.due>since;
+}
+
+export function activationNotice(s:Schedule,now:number){
+  if(!s.enabled)return '';
+  const latest=latestPrepared(s,now);
+  const sameDay=latest.day===dayLabel(now+kstOffset);
+  if(latest.due>now){
+    const left=Math.ceil((latest.due-now)/minute);
+    return '이미 집계 시각이 지났습니다. 저장하면 이번 '+latest.edition+' 초안을 바로 준비합니다. 마감까지 '+left+'분 남아 수집 범위와 검수 시간을 확인해야 합니다.';
+  }
+  if(sameDay && now-latest.due<60*minute)
+    return '이번 '+latest.edition+' 마감이 지났습니다. 지난 회차는 자동으로 생성되지 않습니다. 필요하면 회차를 직접 선택해 초안을 만드세요.';
+  if(s.lead<10)return '검수 시간이 10분 미만입니다. 수집과 검수를 마치기 전에 마감이 지날 수 있습니다.';
+  return '';
+}

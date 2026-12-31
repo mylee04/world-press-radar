@@ -9,7 +9,10 @@ export const domesticFeedCount = feeds.length;
 const maxAge = 72 * 60 * 60 * 1000;
 const maxBytes = 2 * 1024 * 1024;
 const minimum=50;
-const maximum=150;
+const usualCeiling=150;
+const maximum=300;
+// Only bursts since an existing cursor may use the shared overflow budget.
+const burstBudget=600;
 const parallelism=6;
 type Result = {items: Article[]; status: string; remaining?:string[]; retried?:boolean};
 type Marker = {source:string;newestAt?:string|null;cursor?:string};
@@ -186,15 +189,21 @@ export async function fetchDomesticFeeds() {
 export function domesticWindow(results:Awaited<ReturnType<typeof fetchDomesticFeeds>>,prior:Marker[]=[]){
   const previous=new Map(prior.map(f=>[f.source,f.cursor||f.newestAt]));
   const items:Article[]=[];
+  let extra=burstBudget;
   const feeds=results.map(({source,status,checkedAt,items:available,remaining=[],retried})=>{
     const last=previous.get(source);
     const newestAt=available[0]?.publicationDatetime??null;
-    const cursor=newestAt&&(!last||newestAt>last)?newestAt:last??undefined;
-    const limit=last?Math.max(minimum,available.filter(a=>a.publicationDatetime>=last).length):minimum;
-    const rows=available.slice(0,limit);
+    const since=last?available.filter(a=>a.publicationDatetime>=last).length:0;
+    const limit=Math.max(minimum,since);
+    const rows=available.slice(0,Math.min(limit,usualCeiling+extra));
+    extra-=Math.max(0,rows.length-usualCeiling);
     items.push(...rows);
     // The source may have rotated its own listing before the prior boundary.
-    const overflow=last?remaining.filter(t=>t>=last).length:0;
+    // Give deferred rows a chance to be picked up on the next normal poll.
+    // Beyond the source limit no retry can recover data from this response.
+    const deferred=Math.max(0,since-rows.length);
+    const overflow=deferred+(last?remaining.filter(t=>t>=last).length:0);
+    const cursor=deferred?last??undefined:newestAt&&(!last||newestAt>last)?newestAt:last??undefined;
     const oldest=remaining.at(-1)??available.at(-1)?.publicationDatetime;
     const gap=!!(last&&oldest&&oldest>last);
     return {source,country:'KR',status,count:rows.length,checkedAt,newestAt,cursor,overflow,gap,...(retried?{retried}: {})};

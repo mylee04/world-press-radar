@@ -1,6 +1,6 @@
 import { kst } from './foreign-monitor';
 import { issueKey, type Board, type Brief } from './press-briefing';
-import { latestPrepared, nextIssue, type Issue } from './press-schedule';
+import { activeIssue, latestPrepared, nextIssue, type Issue } from './press-schedule';
 import { groupAlerts } from './press-alerts';
 import type { Scan, Watch } from './press-match';
 
@@ -16,6 +16,8 @@ const scanDelay = 30 * minute; // Two usual polling intervals, not an availabili
 const grace = 2 * minute;
 
 function feedException(feed:Feed, scanAt:number) {
+  if (feed.overflow) return '수집 상한 초과 '+feed.overflow+'건 · 원문 목록 대조 필요';
+  if (feed.gap) return '이전 수집 시각과 목록이 이어지지 않음 · 누락 가능';
   if (feed.status==='empty' || (feed.status==='ok' && !feed.count)) return '최근 제목 없음';
   if (feed.status==='disabled') return '수집 중지';
   if (feed.status==='timeout') return '시간 초과';
@@ -57,7 +59,7 @@ function scheduleReview(board:NonNullable<ReadinessInput['board']>, now:number) 
   const knownStart=typeof since==='number' && Number.isFinite(since) && since>0;
   if (schedule.enabled && knownStart) {
     let issue=latest;
-    while (issue.prepare>=since && issue.prepare>now-week) {
+    while (activeIssue(issue,since) && issue.prepare>now-week) {
       const key=issueKey(issue);
       const card=cards.find(c=>c.key===key);
       if (!card) missing.push(issue);
@@ -91,13 +93,16 @@ export function pressReadiness({watch,board,local,demo}:ReadinessInput, currentT
   if (!live) add('note',(demo?'가상 예시':'파일 분석')+'입니다. 자동 수집과 외부 전송은 실행하지 않습니다.');
   if (failed.length || b?.status==='failed')
     add('critical','전송 결과 미확인 '+(failed.length||1)+'건. 재전송 전에 수신처에서 접수 여부를 확인하세요.');
-  if (watch.error) add('critical','최근 선별 실패. 마지막 성공 결과의 시각을 확인하고 다시 선별하세요.');
+  if (watch.error) add('critical','최근 선별 실패. '+(scheduled&&board?.retryAt&&board.retryAt>now?
+    kst(board.retryAt).slice(-5)+'에 자동으로 다시 시도합니다.':'마지막 성공 결과의 시각을 확인하고 다시 선별하세요.'));
   else if (!scan) add(watch.running?'note':'review',watch.running?'첫 선별 중입니다.':'조회 기록이 없습니다. 먼저 기사를 선별하세요.');
   else if (!scan.input) add('review','분석한 기사가 없습니다. 자료 범위와 수집 상태를 확인하세요.');
   if (live && scan) {
     if (age===null || age< -1) add('review','선별 시각이 불확실합니다. 기기 시계를 확인하세요.');
     else if (watch.auto && age>=scanDelay/minute)
       add('review','마지막 성공 조회가 '+age+'분 전입니다. 자동 선별과 서버 연결을 확인하세요.');
+    const gaps=feeds.filter(f=>f.gap||f.overflow);
+    if (gaps.length) add('review','매체 '+gaps.length+'곳의 수집 공백 가능성. 세부 점검에서 매체별 원문 목록을 대조하세요.');
     if (watch.input==='kr' && !checked)
       add('critical','제목을 수집한 국내 매체가 확인되지 않습니다. 매체별 상태를 점검하세요.');
     else if (exceptions.some(e=>e.feed.status!=='ok' || !e.feed.count))
@@ -110,7 +115,17 @@ export function pressReadiness({watch,board,local,demo}:ReadinessInput, currentT
     if (board.schedule.enabled && !watch.auto)
       add('review','자동 초안 준비가 중지됐습니다. 프로필 자동 선별을 켜세요.');
     if (scheduled) {
-      const missing=schedule.missing.filter(i=>now-i.prepare>=grace || now>=i.due);
+      const {next,latest}=schedule;
+      const urgent=next.due-now<=10*minute;
+      const card=board.cards.find(c=>c.key===issueKey(next));
+      const lateStart=!!board.since && latest.prepare<board.since && latest.due>board.since;
+      if (urgent && !card && schedule.knownStart)
+        add('critical',issueKey(next)+' 마감까지 '+Math.ceil((next.due-now)/minute)+'분 · 초안이 없습니다. 수집 상태와 검수 시간을 확인하세요.');
+      else if (urgent && card && !card.originalReceivedAt && ['draft','approved'].includes(card.status))
+        add('critical',issueKey(next)+' 마감까지 '+Math.ceil((next.due-now)/minute)+'분 · '+statusLabels[card.status]+'. 검수와 납품 준비를 확인하세요.');
+      if(lateStart && !card && latest.due>now)
+        add('review','집계 이후 자동 준비가 켜졌습니다. 이번 회차의 수집 범위를 확인하세요.');
+      const missing=schedule.missing.filter(i=>now-Math.max(i.prepare,board.since??0)>=grace || now>=i.due);
       if (missing.length) {
         const overdue=missing.filter(i=>i.due<=now);
         const issue=overdue[0] || missing[0];

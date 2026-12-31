@@ -8,6 +8,7 @@ import { useCustomerAccess } from './customer-access-provider';
 const primary=[
   ['/monitor/match/','국내 기사'],
   ['/monitor/match/?scope=world','해외 기사'],
+  ['/monitor/live/','방송','국내 '],
   ['/monitor/analysis/','분석','정책·홍보 '],
   ['/monitor/library/','서가','전자책 '],
 ];

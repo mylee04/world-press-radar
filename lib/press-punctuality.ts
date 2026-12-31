@@ -1,5 +1,5 @@
 import { firstReceipt, issueKey, type Brief, type BriefWatch } from './press-briefing';
-import { latestPrepared } from './press-schedule';
+import { activeIssue, latestPrepared } from './press-schedule';
 
 export type DeliverySlot = {key:string; due:number; received?:number; state:string};
 const week = 7 * 86400000;
@@ -17,11 +17,10 @@ export function deliverySlots(w:BriefWatch,now:number):DeliverySlot[] {
   if(!desk) return [];
   const {schedule,since,reports}=desk;
   const slots=new Map<string,DeliverySlot>();
-  // Only the current schedule has an activation time. Apply the same KST calendar,
-  // preparation boundary and rolling retention horizon as dueIssue and pruneBriefs.
+  // Include activation during an open preparation window, just as dueIssue does.
   if(w.auto && schedule.enabled && Number.isFinite(since) && since>0) {
     let issue=latestPrepared(schedule,now);
-    while(issue.prepare>=since && issue.prepare>now-week) {
+    while(activeIssue(issue,since) && issue.prepare>now-week) {
       const key=issueKey(issue);
       // A report can also disappear when any of its source rows expires.
       if(issue.due<=now) slots.set(key,{key,due:issue.due,state:'미생성·기록 없음'});

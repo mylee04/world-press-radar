@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { briefCommand, briefEntries, correctionResult, firstReceipt, issueKey, issueRows, type Board, type Brief, type BriefWatch, type Edit, type Suggestion } from '@/lib/press-briefing';
-import { defaultSchedule, issueFor, latestPrepared, nextIssue, type Issue, type Schedule } from '@/lib/press-schedule';
+import { activationNotice, defaultSchedule, issueFor, latestPrepared, nextIssue, type Issue, type Schedule } from '@/lib/press-schedule';
 import { pressRowLimit } from '@/lib/press-limits';
 import { koreanHolidays2027 } from '@/lib/agency-presets';
 import { kst } from '@/lib/foreign-monitor';
@@ -100,6 +100,8 @@ export function PressBriefings({visible,watch,demo,local,send,pending,loadClips}
   const correction=b?.corrections?.length??0;
   const retry=!!b&&!!b.deliveries?.some(d=>d.revision===correction && d.approvedAt===b.approvedAt);
   const sendTime=b&&!correction?b.issue.due-(early?120000:0):0;
+  const viewOnly=!local&&board?.access==='viewer';
+  const manage=local||!board?.access||board.access==='manager';
   const rescheduling=JSON.stringify(settings)!==JSON.stringify(s);
   const dirty=updated || rescheduling;
   useEffect(()=>{
@@ -208,6 +210,11 @@ export function PressBriefings({visible,watch,demo,local,send,pending,loadClips}
   let invalid='';
   if(day)try{issue=issueFor(s,day,edition);}catch(e){invalid=(e as Error).message;}
   const next=nextIssue(s,now);
+  let activation='';
+  if(!local && rescheduling && watch.auto && settings.enabled){
+    try{activation=activationNotice(settings,now);}
+    catch{activation='일정 입력값을 확인하세요.';}
+  }
   const existing=issue&&board?.cards.find(c=>c.key===issueKey(issue));
   const count=b?.edits.filter(e=>e.include).length??0;
   const editor=b && b.status==='draft';
@@ -235,7 +242,7 @@ export function PressBriefings({visible,watch,demo,local,send,pending,loadClips}
         </div>
         <details>
           <summary>기관별 발행 일정 설정</summary>
-          <fieldset disabled={updated}>
+          <fieldset disabled={updated||!manage}>
             <div className="fm-tools">
               <button onClick={()=>preset('07:00')}>군포시 07:00</button>
               <button onClick={()=>preset('06:30')}>충청남도 06:30</button>
@@ -261,9 +268,10 @@ export function PressBriefings({visible,watch,demo,local,send,pending,loadClips}
                 onClick={()=>schedule({holidays:settings.holidays?.filter(d=>d!==date)})}>{date} ×</button>)}</div>
             </details>}
             <p className="fm-dim">조간 합본은 직전 발행일의 조간 집계 시각부터 이번 집계 직전까지의 보도를 포함합니다. 쉬는 날의 기사는 다음 발행일로 이월합니다. 저장된 회차와 전송 예약은 유지됩니다.</p>
+            {activation&&<p className="fm-warn" role="alert">{activation}</p>}
             <div className="fm-tools">
               {!local&&<label className="fm-check"><input type="checkbox" disabled={!watch.auto} checked={watch.auto&&settings.enabled} onChange={e=>schedule({enabled:e.target.checked})}/>초안 자동 생성</label>}
-              <button disabled={updated||!!holiday} onClick={()=>void run({op:'settings',schedule:settings},'새 회차부터 적용합니다.')}>일정 적용</button>
+              <button disabled={updated||!!holiday} onClick={()=>void run({op:'settings',schedule:settings},'발행 일정을 적용했습니다.')}>일정 적용</button>
               {(rescheduling||holiday)&&<button onClick={()=>{setSettings(s);setHoliday('');}}>취소</button>}
             </div>
             {!local&&!watch.auto&&<p className="fm-dim">프로필의 15분 자동 선별을 켜면 초안 자동 생성을 설정할 수 있습니다.</p>}
@@ -274,7 +282,7 @@ export function PressBriefings({visible,watch,demo,local,send,pending,loadClips}
           <label>회차<select value={edition} onChange={e=>setEdition(e.target.value as Issue['edition'])}>
             <option value="조간">{s.daily?'조간 합본':'조간'}</option>{!s.daily&&<option>석간</option>}
           </select></label>
-          <button className="fm-primary" disabled={!issue||(!existing&&issue.end>now)||dirty} onClick={()=>{
+          <button className="fm-primary" disabled={!issue||(!existing&&(issue.end>now||viewOnly))||dirty} onClick={()=>{
             if(existing){setEditing(true);void run({op:'open',key:existing.key});}
             else void run({op:'create',day,edition},'이 회차의 후보를 모았습니다.');
           }}>{existing?'보고서 열기':'초안 만들기'}</button>
@@ -288,14 +296,14 @@ export function PressBriefings({visible,watch,demo,local,send,pending,loadClips}
         {b&&<fieldset className="pb-issue" disabled={rescheduling}>
           <div className="fm-line pb-top">
             <strong>{b.key} · {states[b.status]} · 포함 {count}/{b.rows.length}건</strong>
-            <button aria-expanded={editing} onClick={()=>setEditing(!editing)}>{editing?'접기':editor?'검수하기':'승인본 보기'}</button>
+            <button aria-expanded={editing} onClick={()=>setEditing(!editing)}>{editing?'접기':editor?(viewOnly?'초안 보기':'검수하기'):'승인본 보기'}</button>
           </div>
           {content&&<>
             <p className="fm-dim">{kst(b.issue.start)}부터 {kst(b.issue.end)} 전까지 · 마감 {kst(b.issue.due)} KST</p>
             <DeliveryEvidence b={b}/>
             {waiting&&<p role="status" className={plateError?'pb-warn':'fm-dim'}>{plateError||'편집본을 불러오는 중입니다.'}</p>}
             {b.partial&&<p className="pb-warn">일부 자료입니다. 수집 누락, 최근 조회 시각과 보관 한도를 확인하세요.</p>}
-            {editor&&<>
+            {editor&&<fieldset disabled={viewOnly}>
               <div className="fm-line">
                 <p className="fm-dim">보관 중인 후보를 최대 {pressRowLimit}건까지 담습니다. 자동 요약은 포함된 기사부터 시작합니다. 다시 모으면 기존 편집 내용이 초기화됩니다.</p>
                 <button onClick={()=>{if(window.confirm('이 초안의 편집 내용을 지우고 같은 기간의 후보를 다시 모을까요?'))void run({op:'rebuild'});}}>후보 다시 모으기</button>
@@ -344,10 +352,10 @@ export function PressBriefings({visible,watch,demo,local,send,pending,loadClips}
                 <label className="fm-check"><input type="checkbox" checked={rights} onChange={e=>setRights(e.target.checked)}/>{demo?'가상 기사로 승인 절차를 연습합니다.':b.plates?'웹 기사와 지면 편집본을 검수하고, 보관 및 제공 권한을 확인했습니다.':'주요 동향, 포함 기사의 원문과 요약, 제공 권한을 확인했습니다.'}</label>
                 <div className="fm-tools">
                   <button onClick={()=>void save('save')}>초안 저장</button>
-                  <button className="fm-primary" disabled={!rights||(!count&&!clips)||waiting} onClick={()=>void save('approve')}>{correction?'수정본 재승인':'보고서 승인'}</button>
+                  <button className="fm-primary" disabled={!manage||!rights||(!count&&!clips)||waiting} onClick={()=>void save('approve')}>{correction?'수정본 재승인':'보고서 승인'}</button>
                 </div>
               </>}
-            </>}
+            </fieldset>}
             {ready&&<>
               {b.issue.daily?<p className="fm-dim">하루 한 번 제공하는 조간 합본입니다.</p>:board.daily?<div className="fm-tools">
                 <button aria-pressed={!daily} onClick={()=>setDaily(false)}>회차 승인본</button>
@@ -357,7 +365,7 @@ export function PressBriefings({visible,watch,demo,local,send,pending,loadClips}
               {!(daily&&board.daily)&&<div className="pb-plates">
                 <div className="fm-tools">
                   <b>전자책 {b.plates?'· 지면 '+b.plates.count+'건 포함':''}</b>
-                  {!local&&<button disabled={b.status==='sending'||(waiting&&!b.publishedAt)} onClick={()=>{
+                  {manage&&!local&&<button disabled={b.status==='sending'||(waiting&&!b.publishedAt)} onClick={()=>{
                     const message=b.publishedAt?'내부 서가에서 이 판을 내릴까요? 이미 저장된 사본은 남습니다.':
                       '이 승인본을 현재 계정의 내부 서가에서 열람할 수 있도록 등록할까요?';
                     if(window.confirm(message))void run({op:b.publishedAt?'withdraw':'publish',confirm:true},
@@ -370,12 +378,12 @@ export function PressBriefings({visible,watch,demo,local,send,pending,loadClips}
               </div>}
               {b.status==='failed'&&<p className="pb-warn">전송 결과가 불확실합니다. 중복 전송을 피하려면 수신처에 접수 여부부터 확인하세요.</p>}
               <div className="fm-tools">
-                {['approved','queued','failed'].includes(b.status)&&<button onClick={()=>{
+                {manage&&['approved','queued','failed'].includes(b.status)&&<button onClick={()=>{
                   if(window.confirm('승인과 대기 중인 전송 예약을 해제하고 수정할까요?'))void run({op:'revise'});
                 }}>승인 해제 후 수정</button>}
-                {b.status==='queued'&&<button onClick={()=>void run({op:'cancel'})}>전송 예약 취소</button>}
+                {manage&&b.status==='queued'&&<button onClick={()=>void run({op:'cancel'})}>전송 예약 취소</button>}
                 {b.status==='queued'&&<span>전송 시작 예정 · {kst(b.dispatchAt??b.issue.due)} KST 이후</span>}
-                {!(daily&&board.daily)&&board.target&&(b.status==='approved'||b.status==='failed')&&<>
+                {manage&&!(daily&&board.daily)&&board.target&&(b.status==='approved'||b.status==='failed')&&<>
                   {!correction&&b.issue.due>now&&b.issue.due-b.issue.prepare>=120000&&<label className="fm-check">
                     <input type="checkbox" checked={early} onChange={e=>setEarlyFor(e.target.checked?b.key:'')}/>
                     마감 2분 전부터 전송 (마감에 시작하면 접수가 늦어질 수 있습니다)
@@ -394,7 +402,7 @@ export function PressBriefings({visible,watch,demo,local,send,pending,loadClips}
                 </>}
                 {b.target&&<span>수신처 · {b.target.label}</span>}
               </div>
-              {b.status==='sent'&&firstReceipt(b)&&!daily&&<details>
+              {manage&&b.status==='sent'&&firstReceipt(b)&&!daily&&<details>
                 <summary>수정 요청 등록</summary>
                 <form onSubmit={e=>{
                   e.preventDefault();

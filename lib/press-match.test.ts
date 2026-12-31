@@ -267,3 +267,50 @@ test('agency context distinguishes a district alias from university names and un
   })),new Map(),'keyword-only',[],new Date().toISOString());
   assert.deepEqual(rows.map(r=>r.match.kind),['review','exclude','exclude','candidate']);
 });
+
+const municipality = parseCriteria({
+  name:'바람도 모의 검수', keywords:['바람도'], context:['도지사','도청','푸른골'],
+  anchors:['산울군','소리문화재단','솔빛진흥원'], ambiguous:['바람대학교'],
+  exclusions:['공연 예매'], alerts:['긴급'], topics:[],
+  releasePhrases:['바람도가 달토끼과학관에서 천체관측 프로그램을 운영한다.'],
+});
+
+test('a generic office is not a location and a second independent clue still works',()=>{
+  const check=(title:string)=>screen(municipality,article(title),new Map());
+  assert.equal(check('다른 도지사 긴급 회의').kind,'exclude');
+  assert.equal(check('휴대전화 도청 논란').kind,'exclude');
+  assert.equal(check('도청 회의에 푸른골 주민 참여').context,'푸른골');
+  assert.equal(check('도지사, 산울군 방문').kind,'review');
+  assert.equal(check('바람도청 도지사 간담회').kind,'candidate');
+  assert.equal(check('바람대학교, 타 지역 도청과 협약').kind,'exclude');
+});
+
+test('configured partners with evidence of an official role enter review only',()=>{
+  const check=(title:string,snippet='')=>screen(municipality,{...article(title),snippet},new Map());
+  assert.equal(check('산울군청, 전통시장 자체 점검').kind,'exclude');
+  assert.equal(check('신입사원, 솔빛진흥원 출신').kind,'exclude');
+  assert.equal(check('소리문화재단 인근에서 사고').kind,'exclude');
+  assert.equal(check('소리 문화 재단과 공동 주관하는 전시회').kind,'review');
+  const result=check('산울군, 기술 협력 발표','솔빛진흥원이 공동으로 참여한다.');
+  assert.equal(result.kind,'review');
+  assert.equal(result.context,'솔빛진흥원');
+  assert.equal(check('소리문화재단 주최 공연 예매').kind,'exclude');
+});
+
+test('a specific venue in an agency release needs corroboration and semantic support',()=>{
+  const phrase=municipality.releasePhrases![0];
+  function check(title:string,similarity=.84,release=phrase,source='매체'){
+    return screen({...municipality,releasePhrases:[release]},{...article(title),source},
+      new Map([[title,[1,0]],[release,[similarity,Math.sqrt(1-similarity**2)]]]));
+  }
+  const title='달토끼과학관 천체관측 행사 개막';
+  assert.equal(check(title).kind,'review');
+  assert.equal(check(title).release?.anchor,'달토끼과학관');
+  assert.equal(check(title,.4).kind,'exclude');
+  assert.equal(check(title,.95,phrase,'한국일보').kind,'exclude');
+  assert.equal(check(title,.95,phrase.replace('바람도','다른도')).kind,'exclude');
+  assert.equal(check('달토끼과학관 신임 관장').kind,'exclude');
+  assert.equal(check('다른 과학관 천체관측 프로그램 운영').kind,'exclude');
+  assert.equal(check('바람대학교 달토끼과학관 천체관측').kind,'exclude');
+  assert.equal(check('달토끼과학관 천체관측 공연 예매').kind,'exclude');
+});

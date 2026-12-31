@@ -61,20 +61,23 @@ async function acknowledged(response:Response,key:string,files:Attachment[]){
       chunks.push(value);
     }
     const ack=JSON.parse(Buffer.concat(chunks).toString('utf8'));
-    return ack.deliveryId===key && Array.isArray(ack.files) && ack.files.length===files.length &&
-      files.every(file=>ack.files.some((f:Attachment)=>f?.format===file.format && f.sha256===file.sha256));
+    return ack?.deliveryId===key && (ack.ok===undefined || ack.ok===true) &&
+      Array.isArray(ack.files) && ack.files.length===files.length &&
+      files.every(file=>ack.files.some((f:Attachment)=>f?.format===file.format && f.sha256===file.sha256 &&
+        (f.name===undefined || f.name===file.name) && (f.bytes===undefined || f.bytes===file.bytes)));
   }catch{return false;}
   finally{void reader.cancel().catch(()=>{});}
 }
 
 export async function deliverBriefWithReceipt(
   watchId:string,tokenHash:string,targetId:string,key:string,payload:unknown,attachments:GeneratedFile[]=[],
+  priorFiles?:Attachment[],
 ):Promise<Receipt> {
   const target=resolveDelivery(watchId,tokenHash);
   const failure=()=>({ok:false,at:Date.now()});
   if(!target || target.id!==targetId || !key.trim() || /[\u0000-\u001f\u007f]/.test(key))return failure();
   const expected=target.formats??[];
-  if(expected.length!==attachments.length ||
+  if(expected.length!==attachments.length || (priorFiles && priorFiles.length!==attachments.length) ||
     attachments.some((file,i)=>file.format!==expected[i]||!file.data.byteLength))return failure();
   let files:Attachment[]|undefined;
   try{
@@ -86,6 +89,13 @@ export async function deliverBriefWithReceipt(
     if(attachments.length){
       files=attachments.map(({format,name,data})=>({format,name,bytes:data.byteLength,
         sha256:createHash('sha256').update(data).digest('hex')}));
+      // A receiver may have committed the previous attempt before its response was lost.
+      // Never send different content under an idempotency key it already saw.
+      if(priorFiles && files.some((file,i)=>{
+        const prior=priorFiles[i];
+        return prior?.format!==file.format || prior.name!==file.name ||
+          prior.bytes!==file.bytes || prior.sha256!==file.sha256;
+      }))return failure();
       const form=new FormData();
       form.set('metadata',JSON.stringify({deliveryId:key,payload,files}));
       for(const {format,name,data,media} of attachments)

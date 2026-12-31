@@ -8,6 +8,7 @@ import { countryFilterName, type ArticleField } from '@/lib/article-filters';
 import { inferArticleLanguage } from '@/lib/foreign-language';
 import { domesticPublishers, publisherFor } from '@/lib/domestic-publishers';
 import type { Board } from '@/lib/press-briefing';
+import { PressHistory } from './press-history';
 import { PressBriefings } from './press-briefings';
 import { PressLearning } from './press-learning';
 import { PressAlerts } from './press-alerts';
@@ -27,7 +28,7 @@ import {
 import { useCustomerAccess } from './customer-access-provider';
 import { ForeignDesk } from './foreign-desk';
 
-type Portal = {trends?:ReturnType<typeof trendView>[];rss:boolean; list:{id:string;name:string;auto:boolean}[];watch:Watch|null};
+type Portal = {access?:'manager'|'editor'|'viewer';trends?:ReturnType<typeof trendView>[];rss:boolean; list:{id:string;name:string;auto:boolean}[];watch:Watch|null};
 type Form = Record<keyof Criteria,string>;
 type Draft = {batch:Batch; title:string; edition:Edition; day:string};
 type Command = Record<string,unknown>;
@@ -368,6 +369,7 @@ function Panel({open,domestic,demo=false}:{open:(draft:Draft)=>void;domestic:boo
   const pendingBrief=useRef(false);
   const mayChange=()=>!pendingBrief.current||window.confirm('저장하지 않은 보고서 변경 사항을 버릴까요?');
   const watch=local||portal?.watch;
+  const viewer=portal?.access==='viewer';
   async function reload(id='',command?:Command) {
     const n=++sequence.current;
     setWorking(true);setError('');
@@ -379,7 +381,7 @@ function Panel({open,domestic,demo=false}:{open:(draft:Draft)=>void;domestic:boo
         setEditing(undefined);setEdit(!result.watch);
         setError('프로필이 변경됐습니다. 최신 기준을 확인한 후 다시 수정하세요.');
       }
-      if(!portal){setEdit(!result.watch);setSource(result.rss?feed:'file');}
+      if(!portal){setEdit(!result.watch);setSource(result.rss && result.access!=='viewer'?feed:'file');}
       if(command?.action==='create'||command?.action==='criteria') {setEditing(undefined);setEdit(false);}
       if(command?.action==='remove') setEdit(!result.watch);
     } catch(err){if(n===sequence.current) setError((err as Error).message);}
@@ -442,7 +444,7 @@ function Panel({open,domestic,demo=false}:{open:(draft:Draft)=>void;domestic:boo
     if(!mayChange())return;
     setEditing(current?{id:current.id,version:current.revision,name:c.name}:undefined);
     setFile(undefined);setWithSnippet(false);
-    setForm(fields(c));setSource(current?.input||(portal?.rss?feed:'file'));setAuto(current?.auto??false);setEdit(true);setError('');
+    setForm(fields(c));setSource(viewer?'file':current?.input||(portal?.rss?feed:'file'));setAuto(current?.auto??false);setEdit(true);setError('');
   }
   useEffect(()=>{
     if(!local||demo)return;
@@ -457,6 +459,8 @@ function Panel({open,domestic,demo=false}:{open:(draft:Draft)=>void;domestic:boo
     }}>다시 불러오기</button></div>}
     {!portal && working && <p role="status">프로필을 불러오고 있습니다.</p>}
     {portal && <>
+      {viewer&&!local&&<p className="fm-dim">조회 전용 계정입니다. 저장된 자료를 열람하거나 파일을 이 탭에서 분석할 수 있습니다.</p>}
+      {portal.access==='editor'&&!local&&<p className="fm-dim">편집 계정입니다. 일정 설정과 승인, 게시, 전송은 관리자가 처리합니다.</p>}
       {(edit||!watch)&&<div className="work-actions"><DeskLink domestic={domestic}/></div>}
       {edit && <form className="pm-panel" onSubmit={e=>{e.preventDefault();void submit();}}>
         <fieldset disabled={working}>
@@ -470,9 +474,9 @@ function Panel({open,domestic,demo=false}:{open:(draft:Draft)=>void;domestic:boo
           <div className="pm-form">
             <label>프로필 이름<input required disabled={!!editing} maxLength={80} value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/></label>
             <label>자료 출처<select disabled={!!editing} value={source} onChange={e=>{setFile(undefined);setWithSnippet(false);setSource(e.target.value);}}>
-              {portal.rss&&<option value={feed}>{domestic?'국내 웹 기사 '+domesticPublishers.length+'개 매체':'해외 RSS 15개'} · 내부 시험</option>}
+              {!viewer&&portal.rss&&<option value={feed}>{domestic?'국내 웹 기사 '+domesticPublishers.length+'개 매체':'해외 RSS 15개'} · 내부 시험</option>}
               <option value="file">뉴스 JSON · 한 번 분석</option>
-              <option value={domestic?'kr-news':'news'}>{domestic?'국내 ':''}기사 DB · 최근 24시간 최대 200건</option>
+              {!viewer&&<option value={domestic?'kr-news':'news'}>{domestic?'국내 ':''}기사 DB · 최근 24시간 최대 200건</option>}
             </select></label>
             {visibleLabels.filter(k=>['keywords','topics','context'].includes(k)).map(k=><label key={k}>{labels[k]} {k==='topics'||k==='releasePhrases'?'· 한 줄에 한 문장':'· 쉼표로 구분'}
               <textarea rows={k==='topics'||k==='releasePhrases'?4:2} value={form[k]} onChange={e=>setForm({...form,[k]:e.target.value})}/>
@@ -496,7 +500,7 @@ function Panel({open,domestic,demo=false}:{open:(draft:Draft)=>void;domestic:boo
             <p className="fm-dim">{domestic&&'매체 소재국이 한국인 기사만 분석합니다. '}분석을 누르면 선별 기준과 {withSnippet?'제목 및 요약(합산 1,000자 이내)':'제목'}을 자체 서버로 보냅니다. 파일과 판정은 서버에 저장하지 않습니다. 이전 검수와 승인 상태는 가져오지 않습니다.</p>
           </>:<>
             {!editing&&<label className="fm-check"><input type="checkbox" checked={auto} onChange={e=>setAuto(e.target.checked)}/>15분 간격으로 자동 선별</label>}
-            <p className="fm-dim">{source===feed?domestic?'최근 72시간 중 피드별 제목 50건을 기본으로 비교합니다. 직전 수집의 마지막 기사와 발행 시각이 같거나 이후인 기사가 몰리면 최대 150건까지 확인합니다.':'최근 72시간 동안 피드별 최대 30건의 제목을 비교합니다.':'DB 연결이 필요합니다. 접근 권한 내 제목과 제공되는 발췌문을 비교합니다.'} 프로필별 제목·링크·메타데이터와 판정은 최대 7일, 200건까지 보관합니다. 프로필 설정은 삭제할 때까지 유지합니다.</p>
+            <p className="fm-dim">{source===feed?domestic?'최근 72시간 중 피드별 제목 50건을 기본으로 비교합니다. 직전 수집의 마지막 기사와 발행 시각이 같거나 이후인 기사가 몰리면 매체별 최대 300건까지 확인합니다. 150건을 넘긴 추가분은 한 번에 전체 600건까지 처리합니다.':'최근 72시간 동안 피드별 최대 30건의 제목을 비교합니다.':'DB 연결이 필요합니다. 접근 권한 내 제목과 제공되는 발췌문을 비교합니다.'} 프로필별 제목·링크·메타데이터와 판정은 최대 7일, 200건까지 보관합니다. 프로필 설정은 삭제할 때까지 유지합니다.</p>
             {editing&&<p>저장하면 자동으로 재선별합니다. 다시 조회되는 기사는 새 조건을 적용합니다. 담당자 판정과 최초 선별 기록은 유지됩니다. 수집 중이거나 직전 요청 후 30초 이내에는 저장할 수 없습니다.</p>}
           </>}
           <button type="submit" className="fm-primary">{working?'처리 중':editing?'저장 및 재선별':source==='file'?withSnippet?'제목과 요약 분석':'파일 제목 분석':'프로필 등록 및 첫 조회'}</button>
@@ -513,13 +517,13 @@ function Panel({open,domestic,demo=false}:{open:(draft:Draft)=>void;domestic:boo
               <label><select aria-label="모니터링 프로필" disabled={working} value={watch.id} onChange={e=>{if(mayChange())void reload(e.target.value);}}>
                 {portal.list.map(p=><option key={p.id} value={p.id}>{p.name} · {p.auto?'15분 자동':'수동'}</option>)}
               </select></label>
-              <button className="fm-primary" disabled={working||watch.running} onClick={()=>void reload(watch.id,{action:'run',id:watch.id})}>지금 선별</button>
-              <button disabled={working} onClick={()=>start(sample)}>새 프로필</button>
+              <button className="fm-primary" disabled={viewer||working||watch.running} onClick={()=>void reload(watch.id,{action:'run',id:watch.id})}>지금 선별</button>
+              <button disabled={working} onClick={()=>start(sample)}>{viewer?'파일 분석':'새 프로필'}</button>
             </>}
           </div>
           <details className="pm-config" key={watch.id}>
             <summary>{local?'선별 기준':'프로필 관리'}</summary>
-            {!local&&<div className="fm-tools">
+            {!local&&!viewer&&<div className="fm-tools">
           <button disabled={working||watch.running} onClick={()=>start(watch.criteria,watch)}>선별 기준 수정</button>
           <button disabled={working} onClick={()=>start({...watch.criteria,name:watch.criteria.name+' 복사'})}>조건 복사</button>
               <button disabled={working} onClick={()=>{
@@ -530,13 +534,14 @@ function Panel({open,domestic,demo=false}:{open:(draft:Draft)=>void;domestic:boo
             </div>}
             {!local&&<p>{watch.input==='kr'?'국내 웹 기사 · 내부 시험':watch.input==='rss'?'해외 RSS · 내부 시험':'기사 DB · 최근 24시간'}</p>}
             {visibleLabels.map(k=><p key={k}><b>{labels[k]}</b>　{watch.criteria[k]?.join(' / ')||'없음'}</p>)}
+            {!local&&portal.access==='manager'&&<PressHistory/>}
             {!local&&<><p>프로필별 최대 7일, 200건 보관 · 같은 접근 토큰을 쓰는 담당자끼리 공유합니다.</p>
-              <button disabled={working||watch.running} onClick={()=>{
+              <button disabled={viewer||portal.access==='editor'||working||watch.running} onClick={()=>{
                 if(window.confirm('이 프로필과 판정 기록, 위험 검수 기록과 전용 검색 조건, 보고서, 전송 예약 및 연결된 정책·홍보 분석을 모두 삭제할까요?'))void reload('',{action:'remove',id:watch.id});
               }}>프로필 삭제</button></>}
           </details>
         </div>
-        <Results trends={portal.trends} pendingBrief={pendingBrief} key={watch.id} watch={watch} local={!!local} busy={working} decide={decide} openDesk={openDesk}/>
+        <Results trends={portal.trends} pendingBrief={pendingBrief} key={watch.id} watch={watch} local={!!local} busy={working||(!local&&viewer)} decide={decide} openDesk={openDesk}/>
       </>}
     </>}
   </>;

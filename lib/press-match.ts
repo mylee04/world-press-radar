@@ -58,7 +58,7 @@ const koreanTone = [
   '특혜 논란과 안전사고, 부실 대응을 두고 주민들의 비판과 반발이 커졌다.',
   '지자체가 행사 일정과 신청 방법을 안내했다.',
 ];
-export const domesticVersion='kr-3';
+export const domesticVersion='kr-4';
 
 export function parseCriteria(value: unknown): Criteria {
   const v = value as Criteria;
@@ -86,14 +86,17 @@ export function articleText(article: Article) {
   return [article.title, article.snippet].filter(Boolean).join(' ').slice(0,1000);
 }
 const fold = (s:string) => normalize(s).replace(/\s+/g,' ');
+// Only interpolate Hangul syllables into regular expressions. Keep the left
+// boundary so a name cannot be inferred from the end of a different name.
+export function koreanNamePattern(word:string) {
+  if (!/^[가-힣 ]+$/.test(word) || !word.trim()) return;
+  return '(?:^|[^가-힣]|경기|경기도)'+word.replaceAll(' ','').split('').join('\\s*');
+}
 function termIn(text:string, term:string, domestic:boolean) {
   const word=fold(term);
   if (!word) return false;
-  if(domestic && /^[가-힣 ]+$/.test(word)) {
-    // Allow Korean spacing variants while avoiding e.g. 군포 inside 육군포병.
-    const pattern=word.replaceAll(' ','').split('').join('\\s*');
-    return new RegExp('(?:^|[^가-힣]|경기|경기도)'+pattern,'u').test(text);
-  }
+  const korean=domestic && koreanNamePattern(word);
+  if(korean) return new RegExp(korean,'u').test(text);
   // Avoid matches such as US in "industry", while allowing attached Korean particles.
   const boundary = /^[a-z0-9]{1,4}$/.test(word);
   if (!boundary) return text.includes(word);
@@ -203,12 +206,25 @@ export function screeningTexts(criteria:Criteria, articles: Article[], previous:
   return [...new Set([...criteria.topics,...(criteria.releasePhrases??[]),...(criteria.context?koreanTone:toneAnchors),...feedback(previous).map(r=>articleText(r.article)),...allowed.map(articleText)])];
 }
 
+const genericOffice=/^(?:도청|시청|군청|구청|도지사|시장|군수|구청장|[시도군구]의회|[시도군구]의원|[시도군구]내)$/;
+const publicPartner=/(?:공사|공단|재단|진흥원|연구원|기술원|의료원|테크노파크|관리원|지원센터)$/;
+function participatingPartner(text:string,term:string) {
+  const word=fold(term).replaceAll(' ','');
+  if (word.length<4 || !publicPartner.test(word)) return false;
+  const name=koreanNamePattern(word);
+  if (!name) return false;
+  // A configured regional partner can be the subject, but a nearby location,
+  // a past employer or a mention of another town is not proof of participation.
+  return new RegExp(name+'(?:은|는|이|가|와|과|에서|의)?[ ,·]*(?:공동(?:으로)?|합동(?:으로)?)? *(?:주관|주최|참여|추진|시행|협력|후원|운영|업무 *협약|발표|개최)','u').test(text);
+}
+
 // Ignore only occurrences inside an ambiguous name. A separate mention or an
 // explicitly configured longer name can still identify the institution.
 function agencyTerms(criteria:Criteria,text:string){
   const domestic=!!criteria.context;
   const ambiguous=criteria.ambiguous?.filter(word=>termIn(text,word,domestic))??[];
-  const find=(terms?:string[])=>terms?.find(term=>{
+  const find=(terms?:string[],accept?:(term:string)=>boolean)=>terms?.find(term=>{
+    if(accept && !accept(term))return false;
     if(!termIn(text,term,domestic))return false;
     if(!ambiguous.length)return true;
     const needle=fold(term).replaceAll(' ','');
@@ -223,8 +239,27 @@ function agencyTerms(criteria:Criteria,text:string){
     }
     return termIn(rest,term,domestic);
   })||'';
-  const hit=find(criteria.keywords);
-  return {hit,context:find(criteria.context),anchor:find(criteria.anchors),ambiguous:hit?'':ambiguous[0]};
+  const hit=find(criteria.keywords),anchor=find(criteria.anchors);
+  // Generic offices can occur in any region. Preserve explicit keyword searches.
+  let context=find(criteria.context,t=>!genericOffice.test(fold(t).replaceAll(' ','')));
+  if(!context && anchor && criteria.context?.length) {
+    if (find(criteria.context)) context=anchor;
+    else context=find(criteria.anchors,t=>participatingPartner(text,t));
+  }
+  return {hit,context,anchor,ambiguous:hit?'':ambiguous[0]};
+}
+
+// When a headline omits the issuer, require a distinctive named site from the
+// configured release and a second independent detail in addition to similarity.
+// Only return terms from the profile. Do not persist article snippets.
+function releaseSite(criteria:Criteria,phrase:string,text:string) {
+  const source=fold(phrase);
+  if(!agencyTerms(criteria,source).hit)return '';
+  const terms=(source.match(/[가-힣]{3,}/gu)??[]).map(t=>t.replace(/(?:에서|으로|에게|까지|[을를은는가와과의에])$/u,''));
+  const site=terms.find(t=>t.length>=5 && /(?:과학관|도서관|복지관|박물관|전시관|센터|학교|산업단지|교차로|터널|광장|공원|대교)$/u.test(t) && termIn(text,t,true));
+  if(!site)return '';
+  return terms.some(t=>t.length>=3 && !site.includes(t) && !t.includes(site) &&
+    !/(?:사업|프로그램|지원|행사|참여|운영|한다|했다)$/u.test(t) && termIn(text,t,true))?site:'';
 }
 
 export function screen(criteria: Criteria, article: Article, vectors: Corpus, previous: Screened[]=[]): Match {
@@ -247,10 +282,11 @@ function screenWithExamples(criteria: Criteria, article: Article, vectors: Corpu
   }
   let release:Match['release'];
   const support=anchor||hit||context;
-  if(vector && support)for(const phrase of criteria.releasePhrases??[]){
+  if(vector)for(const phrase of criteria.releasePhrases??[]){
     const sim=score(phrase);
-    if(sim!==null && sim>=releaseThreshold && (!release||sim>release.similarity))
-      release={phrase,similarity:sim,anchor:support};
+    if(sim===null || sim<releaseThreshold || (release && sim<=release.similarity))continue;
+    const evidence=support || (criteria.context?.length && !ambiguous && releaseSite(criteria,phrase,text));
+    if(evidence)release={phrase,similarity:sim,anchor:evidence};
   }
   const {learned,signal}=vector && prior.length ? neighbors(article,prior,score) : {learned:'',signal:undefined};
   const [positive,negative,neutral]=(criteria.context?koreanTone:toneAnchors).map(score);

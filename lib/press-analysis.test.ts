@@ -92,3 +92,11 @@ test('incidental feed matches are pruned while direct mentions and reviewed evid
   assert.deepEqual(s.hits.map(h=>h.relevant),['confirmed','candidate']);
   assert.equal(s.hits[1].terms[0],q.name);
 });
+
+test('Korean release aliases allow different word spacing without matching inside another name',()=>{
+  const s=make({aliases:['바람 문화재단'],strictTerms:true});
+  const hit=(title:string)=>hitFor(s,w,row(title),new Map(),now);
+  assert.deepEqual(hit('바람문화재단이 전시를 주관')?.terms,['바람 문화재단']);
+  assert.equal(hit('산바람 문화재단이 전시를 주관'),undefined);
+  assert.deepEqual(hit('시내 버스개편 일정 발표')?.terms,[q.name]);
+});

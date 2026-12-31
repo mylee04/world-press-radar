@@ -92,3 +92,27 @@ test('the HTTP receipt records local response time and status without following 
   assert.equal(redirect.ok,false);
   assert.equal(calls.length,2);
 }));
+
+test('rejects negative file receipts and changed content on confirmed retries before posting',()=>isolated(async()=>{
+  configure({...row,formats:['pdf']});
+  const t=target()!;
+  let calls=0;
+  globalThis.fetch=(async (url:string,options:RequestInit)=>{
+    const form=await new Request(url,options).formData();
+    const {deliveryId,files}=JSON.parse(form.get('metadata') as string);
+    calls++;
+    if(calls===1)return Response.json({deliveryId,files,ok:false});
+    if(calls===2)files[0].bytes++;
+    if(calls===3)files[0].name='other.pdf';
+    return Response.json({deliveryId,files});
+  }) as typeof fetch;
+  const send=(byte:number,prior?:import('./press-briefing').Attachment[])=>deliverBriefWithReceipt(
+    row.watchId,row.tokenHash,t.id,'edition',{},
+    [{format:'pdf',name:'edition.pdf',media:'application/pdf',data:Uint8Array.of(byte)}],prior);
+  const rejected=await send(1);
+  assert.equal(rejected.ok,false);
+  assert.equal((await send(2,rejected.files)).ok,false);
+  assert.equal(calls,1);
+  for(const expected of [false,false,true])assert.equal((await send(1,rejected.files)).ok,expected);
+  assert.equal(calls,4);
+}));

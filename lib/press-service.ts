@@ -1,3 +1,5 @@
+import { accessFor, canPerform, changesPressData, pressOperation, type PressAccess } from './press-access';
+import { readEvents, updateEvents } from './press-audit';
 import { pressRequestBytes, plateRequestBytes, pressRowLimit } from './press-limits';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -9,6 +11,7 @@ import { collectForeignRss } from './foreign-rss';
 import { isKorea, readEntry, type Article } from './foreign-monitor';
 import { readNewsArticlesForApi } from './news-api-store';
 import { briefCommand, captureDue, dueIssue, finishDelivery, prepareDelivery, pruneBriefs, type BriefWatch, type Brief, type Board } from './press-briefing';
+import { afterFailure, normalScanInterval, shouldScan, type ScheduledWatch } from './press-recovery';
 import { deliveryTarget } from './press-delivery';
 import { dispatchBrief, publication } from './press-publication';
 import { preparePlates, readPlates, removePlates, collectOrphans } from './press-plates';
@@ -21,12 +24,13 @@ import { expireEvidence, lookupEvidence, observe } from './press-observation';
 import { embed } from './press-vectors';
 import { choices, semanticInput, parseCriteria, scoreRows, screeningTexts, type Choice, type Screened, type Watch } from './press-match';
 
-type StoredWatch = BriefWatch & TrendWatch & StudyWatch & RiskWatch;
+type StoredWatch = ScheduledWatch & TrendWatch & StudyWatch & RiskWatch;
 type Policy = {
+  pressAccess?:PressAccess;
   tokenHash:string; roles:Set<'read'|'admin'>; tenant:string|null; maxLimit:number;
   allowedCountries?:string[]; allowedSources?:string[]; allowedLanguages?:string[]; allowedSections?:string[];
 };
-const delay=15*60_000;
+const delay=normalScanInterval;
 const retention=7*86400000;
 
 const watchers=new Map<string,Promise<void>>();
@@ -40,6 +44,7 @@ export function rssAllowed(p:Policy) {
   return p.roles.has('admin') && ![p.allowedCountries,p.allowedSources,p.allowedLanguages,p.allowedSections].some(a=>a?.length);
 }
 function path(p:Policy){return resolve(folder(),fingerprint(p)+'.json');}
+const eventPath=(p:Policy)=>resolve(folder(),fingerprint(p)+'.events');
 const plateDir=(p:Policy)=>resolve(folder(),fingerprint(p)+'.plates');
 function evidencePath(p:Policy,w:Watch){
   return resolve(folder(),fingerprint(p)+'.'+createHash('sha256').update(w.id).digest('hex')+'.observations');
@@ -85,7 +90,7 @@ function view(p:Policy, id:string,scope:string|null){
   const watches=visibleWatches(load(p),scope);
   const selected=watches.find(w=>w.id===id) || watches[0];
   return {
-    rss:rssAllowed(p),
+    access:accessFor(p),rss:rssAllowed(p),
     trends:scope==='kr'?watches.map(w=>trendView(w,Date.now())):undefined,
     list:watches.map(w=>({id:w.id,name:w.criteria.name,auto:w.auto,input:w.input,running:watchers.has(w.id),error:w.error})),
     watch:selected?{...selected,desk:undefined,trend:undefined,studies:undefined,riskBook:undefined,riskSummary:riskSummary(selected),running:watchers.has(selected.id)}:null,
@@ -96,9 +101,15 @@ let domesticCache:{at:number;pending:ReturnType<typeof fetchDomesticFeeds>}|unde
 async function source(p:Policy,w:BriefWatch){
   if(w.input==='kr') {
     if(!rssAllowed(p)) throw Error('국내 매체 접근 범위를 확인하세요.');
-    const cutoff=dueIssue(w,Date.now())?.prepare??0;
-    if(!domesticCache || domesticCache.at<cutoff || Date.now()-domesticCache.at>5*60_000)
-      domesticCache={at:Date.now(),pending:fetchDomesticFeeds()};
+    const issue=dueIssue(w,Date.now());
+    const cutoff=issue?Math.max(issue.prepare,w.desk!.since):0;
+    if(!domesticCache || domesticCache.at<cutoff || Date.now()-domesticCache.at>5*60_000){
+      const pending=fetchDomesticFeeds();
+      domesticCache={at:Date.now(),pending};
+      // A failed/shared promise must not poison the next retry for five minutes.
+      const invalidate=()=>{if(domesticCache?.pending===pending)domesticCache=undefined;};
+      void pending.then(rows=>{if(!rows.some(r=>r.items.length))invalidate();},invalidate);
+    }
     const {items,feeds}=domesticWindow(await domesticCache.pending,w.scan?.feeds);
     if(!items.length) throw Error('국내 수집 실패');
     return {items,feeds,partial:feeds.some(f=>f.status!=='ok'||f.gap||f.overflow>0)};
@@ -146,7 +157,7 @@ export function retainRows(fresh:Screened[],prior:Screened[],reviewed=new Set<st
   const rows=[...decisions,...candidates,...old,...sample];
   return { rows:rows.slice(0,pressRowLimit), trimmed:rows.length>pressRowLimit };
 }
-async function run(p:Policy,w:Watch) {
+async function run(p:Policy,w:StoredWatch) {
   const at=new Date().toISOString();
   let message=w.input==='kr'?'국내 매체 조회 실패. 기존 결과를 유지합니다.':w.input!=='rss'?'기사 DB 조회 실패. 기존 결과를 유지합니다.':'RSS 조회 실패. 기존 결과를 유지합니다.';
   try {
@@ -176,6 +187,7 @@ async function run(p:Policy,w:Watch) {
       feeds:data.feeds,partial:data.partial||batch.length<data.items.length};
     current.lastAttempt=at;
     delete current.error;
+    delete current.recovery;
     recordRiskRun(current,Date.now(),true);
     if(studies.length){
       const suppressed=new Set(previous.filter(r=>!acceptable(r)).map(articleKey));
@@ -194,7 +206,14 @@ async function run(p:Policy,w:Watch) {
   } catch {
     const all=load(p);
     const current=all.find(other=>other.id===w.id);
-    if(current){current.lastAttempt=at;current.error=message;recordRiskRun(current,Date.now(),false);save(p,all);measure(p,current,null);}
+    if(current){
+      current.lastAttempt=at;
+      current.error=message;
+      current.recovery=afterFailure(current,Date.parse(at),Date.now());
+      recordRiskRun(current,Date.now(),false);
+      save(p,all);
+      measure(p,current,null);
+    }
   }
 }
 function suggest(p:Policy,id:string,b:Brief,request:SummaryRequest={}){
@@ -211,7 +230,7 @@ function suggest(p:Policy,id:string,b:Brief,request:SummaryRequest={}){
     return true;
   });
 }
-function begin(p:Policy,w:Watch) {
+function begin(p:Policy,w:StoredWatch) {
   if(watchers.has(w.id)) return;
   const task=run(p,w).catch(()=>console.error('[press-monitor] failed to persist scan')).finally(()=>watchers.delete(w.id));
   watchers.set(w.id,task);
@@ -251,15 +270,20 @@ export function startMonitoring(policies:Policy[]) {
       try {
         const all=load(p);
         const now=Date.now();
-        if(cleanup)collectOrphans(plateDir(p),all);
+        if(cleanup){
+          collectOrphans(plateDir(p),all);
+          try{updateEvents(eventPath(p),now);}catch{console.error('[press-monitor] cannot expire account history');}
+        }
         for(const w of all) {
           if(cleanup){
             try{expireEvidence(evidencePath(p,w),now);}
             catch{console.error('[press-monitor] cannot expire screening evidence');}
           }
-          if(w.desk && isDomesticInput(w.input) && (w.input!=='kr'||rssAllowed(p))) dispatch(p,w,all,now);
-          const last=w.lastAttempt?Date.parse(w.lastAttempt):0;
-          if(w.auto && (now-last>=delay || (dueIssue(w,now)?.prepare??0)>last)) begin(p,w);
+          try{
+            const access=accessFor(p);
+            if(access==='manager' && w.desk && isDomesticInput(w.input) && (w.input!=='kr'||rssAllowed(p))) dispatch(p,w,all,now);
+            if(access!=='viewer' && shouldScan(w,now)) begin(p,w);
+          }catch{console.error('[press-monitor] cannot process scheduled profile');}
         }
       } catch { console.error('[press-monitor] cannot read profile settings'); }
     }
@@ -352,12 +376,38 @@ async function readCommand(req:IncomingMessage,allowPlates=false){
   return body;
 }
 export async function pressRequest(req:IncomingMessage,p:Policy,url:URL) {
+  const access=accessFor(p);
+  const scope=url.searchParams.get('scope');
+  const denied={status:403,body:{message:'이 계정에는 해당 업무 권한이 없습니다.'}};
+  if(!p.roles.has('read'))return denied;
+  let operation='';
+  try{
+    if(scope==='audit'){
+      if(req.method!=='GET'||access!=='manager')return denied;
+      return {status:200,body:{events:readEvents(eventPath(p),Date.now())}};
+    }
+    if(req.method!=='GET'&&req.method!=='POST')return {status:405,body:{message:'요청 방식을 확인하세요.'}};
+    const q=req.method==='POST'?await readCommand(req,scope==='kr'):{};
+    if(req.method==='POST')operation=pressOperation(q);
+    const result=operation==='invalid'?{status:400,body:{message:'지원하지 않는 요청입니다.'}}:
+      operation && !canPerform(access,operation)?denied:await handlePressRequest(req,p,url,q);
+    if(operation && (changesPressData(operation)||result.status>=400)){
+      try{updateEvents(eventPath(p),Date.now(),{operation,access,status:result.status});}
+      catch{console.error('[press-monitor] cannot record account history');}
+    }
+    return result;
+  }catch(e){
+    if(e instanceof BadRequest)return {status:400,body:{message:e.message}};
+    return {status:500,body:{message:'프로필 저장소를 확인하세요.'}};
+  }
+}
+async function handlePressRequest(req:IncomingMessage,p:Policy,url:URL,q:Awaited<ReturnType<typeof readCommand>>) {
   try {
     const scope=url.searchParams.get('scope');
     if(scope==='quality'){
       const watches=load(p).filter(w=>!['rss','kr'].includes(w.input)||rssAllowed(p));
       if(req.method==='GET')return {status:200,body:{profiles:watches.map(w=>({id:w.id,name:w.criteria.name,input:w.input}))}};
-      const command=await readCommand(req);
+      const command=q;
       const watch=watches.find(w=>w.id===command.id);
       if(!watch||command.action!=='quality')throw new BadRequest('검증할 프로필을 다시 선택하세요.');
       try{return {status:200,body:lookupEvidence(evidencePath(p,watch),watch,command.keys,Date.now(),command.cadenceDay)};}
@@ -374,7 +424,6 @@ export async function pressRequest(req:IncomingMessage,p:Policy,url:URL) {
       return {status:200,body:{observation:scan?{at:scan.at,feeds:scan.feeds}:null,failed}};
     }
     if(req.method==='GET') return {status:200,body:view(p,url.searchParams.get('id')||'',scope)};
-    const q=await readCommand(req,scope==='kr');
     if(scope==='risk'||q.action==='risk'){
       if(q.action!=='risk'||scope!=='risk')throw new BadRequest('위험 검수 범위를 확인하세요.');
       return riskRequest(p,q);
@@ -437,6 +486,7 @@ export async function pressRequest(req:IncomingMessage,p:Policy,url:URL) {
           if(!suggest(p,current.id,body.selected,request)) throw Error('요약 중이거나 처리할 기사가 없습니다. 모델 상태를 확인하세요.');
         }
       }catch(e){throw new BadRequest((e as Error).message);}
+      if((op==='settings' && body.revision!==q.revision) || op==='create')delete current.recovery;
       if(op!=='open'){
         bundle?.store(plateDir(p));
         try{save(p,all);}
@@ -447,6 +497,9 @@ export async function pressRequest(req:IncomingMessage,p:Policy,url:URL) {
         if(prior?.plates && (op==='attach'||op==='detach'))removePlates(plateDir(p),prior.plates);
       }
       if(body.selected && (op==='create'||op==='rebuild')) suggest(p,current.id,body.selected,{includedOnly:true});
+      if(op==='settings' && body.revision!==q.revision && dueIssue(current,Date.now())) begin(p,current);
+      if(current.recovery?.next && current.auto && current.desk?.schedule.enabled)body.retryAt=current.recovery.next;
+      body.access=accessFor(p);
       body.generating=!!body.selected && summarizing(current.id,body.selected);
       body.summaryAvailable=canSummarize();
       return {status:200,body};
@@ -491,6 +544,7 @@ export async function pressRequest(req:IncomingMessage,p:Policy,url:URL) {
         scan=true;
       }else if(q.action==='auto'){
         current.auto=q.auto===true;
+        if(!current.auto)delete current.recovery;
         if(!current.auto && current.desk?.schedule.enabled){
           current.desk.schedule.enabled=false;
           current.desk.revision++;

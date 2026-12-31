@@ -1,7 +1,8 @@
+import type { PressAccess } from './press-access';
 import { pressRowLimit } from './press-limits';
 import { isKorea, missingFields, readEntry, type Entry } from './foreign-monitor';
 import { lastChoice, selectedRow, type Screened, type Watch } from './press-match';
-import { defaultSchedule, issueFor, latestPrepared, parseSchedule, type Issue, type Schedule } from './press-schedule';
+import { activeIssue, defaultSchedule, issueFor, latestPrepared, parseSchedule, type Issue, type Schedule } from './press-schedule';
 
 export type Edit = {include:boolean; urgent:boolean; summary:string};
 export type Suggestion = {summary:string; model:string; source:'title'|'text'};
@@ -31,7 +32,7 @@ export type Brief = {
 type Desk = {schedule:Schedule; since:number; revision:number; reports:Brief[]};
 export type BriefWatch = Watch & {desk?:Desk};
 export type Board = Pick<Desk,'schedule'|'revision'> & {
-  since?:number;
+  since?:number; retryAt?:number; access?:PressAccess;
   generating?:boolean; summaryAvailable?:boolean;
   daily?:{entries:Entry[];overview:string;issue:Issue;partial:boolean;approvedTime:number};
   cards:(Pick<Brief,'key'|'status'|'publishedAt'> & {originalReceivedAt?:number})[]; selected?:Brief; target?:Target;
@@ -88,7 +89,7 @@ function capture(w:BriefWatch,issue:Issue,now:number,prior?:Brief) {
   }));
   const edits=rows.map(r=>({include:selectedRow(r)||r.match.kind==='candidate',urgent:lastChoice(r)==='priority',summary:''}));
   const b:Brief={key,issue,version:prior?.version??0,created:now,
-    partial:!!(w.error || w.trimmed || !w.scan || w.scan.partial || Date.parse(w.scan.at)<issue.end ||
+    partial:!!(d.since>issue.prepare || w.error || w.trimmed || !w.scan || w.scan.partial || Date.parse(w.scan.at)<issue.end ||
       candidates.length>pressRowLimit || issue.start<now-week),
     plates:prior?.plates,original:prior?.original,deliveries:prior?.deliveries,corrections:prior?.corrections,
     rows,edits,status:'draft',reviewer:'',basis:'',history:prior?.history??[]};
@@ -100,11 +101,11 @@ export function dueIssue(w:BriefWatch,now:number) {
   const d=w.desk;
   if(!d?.schedule.enabled || !w.auto) return;
   const i=latestPrepared(d.schedule,now);
-  if(i.prepare>=d.since && !d.reports.some(b=>b.key===issueKey(i))) return i;
+  if(activeIssue(i,d.since) && !d.reports.some(b=>b.key===issueKey(i))) return i;
 }
 export function captureDue(w:BriefWatch,scanStart:number,now:number) {
   const i=dueIssue(w,scanStart);
-  if(i && !w.error && w.scan && Date.parse(w.scan.at)>=i.prepare) return capture(w,i,now);
+  if(i && scanStart>=w.desk!.since && !w.error && w.scan && Date.parse(w.scan.at)>=Math.max(i.prepare,w.desk!.since)) return capture(w,i,now);
 }
 export function briefEntries(b:Brief):Entry[] {
   if(!b.approvedAt || b.status==='draft') return [];
