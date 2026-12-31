@@ -1,7 +1,7 @@
 'use client';
 
 import { Icon, Wordmark } from './work-ui';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useCustomerAccess } from './customer-access-provider';
 
@@ -30,6 +30,15 @@ export function WorkHeader(){
   const [mounted,setMounted]=useState(false);
   const menu=useRef<HTMLDetailsElement>(null);
   const current=(href:string)=>href===(path+((path==='/monitor/'||path==='/monitor/match/')&&world?'?scope=world':''));
+  function selectTool(event:MouseEvent<HTMLAnchorElement>){
+    if(menu.current)menu.current.open=false;
+    if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+    const {pathname,search,hash}=event.currentTarget;
+    if(!hash||pathname!==location.pathname||search!==location.search)return;
+    // Selecting the current fragment again does not trigger a hashchange event.
+    const panel=document.getElementById(hash.slice(1));
+    if(panel instanceof HTMLDetailsElement)panel.open=true;
+  }
   useEffect(()=>{
     setMounted(true);
     const close=(event:Event)=>{
@@ -57,7 +66,7 @@ export function WorkHeader(){
         {primary.map(([href,label,prefix])=><a key={href} href={href} aria-current={current(href)?'page':undefined}>{prefix&&<span className="wide-label">{prefix}</span>}{label}</a>)}
         <details ref={menu} className="work-tools" data-current={tools.some(([href])=>current(href))}>
           <summary aria-label="업무 도구"><span className="wide-label">업무 </span>도구<Icon name="down" size={17}/></summary>
-          <div>{tools.map(([href,label])=><a key={href} href={href} onClick={()=>{if(menu.current)menu.current.open=false;}}>{label}</a>)}</div>
+          <div>{tools.map(([href,label])=><a key={href} href={href} onClick={selectTool}>{label}</a>)}</div>
         </details>
       </nav>
       <div className="work-account">

@@ -87,17 +87,10 @@ export function ForeignDesk({mode,domestic=false,initialBatch,initialTitle,initi
   useEffect(() => {
     if (!dirty) return;
     const preventLoss = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = true; };
-    const guardLink = (e: MouseEvent) => {
-      const a = e.target instanceof Element && e.target.closest('a');
-      if (!a || a.target || a.hasAttribute('download') || e.metaKey || e.ctrlKey || e.shiftKey) return;
-      if (!window.confirm('저장하지 않은 검수 기록이 있습니다. 페이지에서 나갈까요?')) e.preventDefault();
-    };
+    // Links leave this document through normal browser navigation. Use one
+    // prompt for links, reloads and closing the tab, and none for fragments.
     window.addEventListener('beforeunload', preventLoss);
-    document.addEventListener('click', guardLink, true);
-    return () => {
-      window.removeEventListener('beforeunload', preventLoss);
-      document.removeEventListener('click', guardLink, true);
-    };
+    return () => window.removeEventListener('beforeunload', preventLoss);
   }, [dirty]);
 
   function resetSelection() {

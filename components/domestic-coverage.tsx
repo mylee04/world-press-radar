@@ -22,7 +22,7 @@ export function DomesticCoverage() {
   const tender=tenders.find(t=>t.agency===agency);
   const [query,setQuery]=useState('');
   const [region,setRegion]=useState('');
-  const [filter,setFilter]=useState<Filter>('전체');
+  const [requestedFilter,setFilter]=useState<Filter>('전체');
   const [data,setData]=useState<Results>();
   const [error,setError]=useState(false);
   const [limit,setLimit]=useState(30);
@@ -51,13 +51,14 @@ export function DomesticCoverage() {
   const related=rows.filter(row=>row.followup?.related).length;
   const issues=rows.filter(needsCollectionCheck).length;
   const options:Filter[]=observation?['전체','등록','미등록','수집 점검']:['전체','등록','미등록'];
+  const filter=options.includes(requestedFilter)?requestedFilter:'전체';
   const search=brandKey(query);
   const visible=rows.filter(row=>{
     const {requested,publisher:p}=row;
     if(search&&!brandKey(requested).includes(search))return false;
     if(filter==='미등록')return !p;
     if(region&&region!==p?.region)return false;
-    if(filter==='수집 점검'&&observation)return needsCollectionCheck(row);
+    if(filter==='수집 점검')return needsCollectionCheck(row);
     return filter!=='등록'||!!p;
   });
 

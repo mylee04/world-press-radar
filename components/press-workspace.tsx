@@ -1,7 +1,7 @@
 'use client';
 
 import { Icon, WorkTitle } from './work-ui';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useArticleFilters } from './article-filters';
 import { articleTopic } from '@/lib/press-insights';
 import { countryFilterName, type ArticleField } from '@/lib/article-filters';
@@ -110,7 +110,12 @@ function Results({watch,local,busy,decide,openDesk,demo=false,guided=false,pendi
   const [view,setView]=useState<'review'|'reports'|'insights'>('review');
   const [activeQueues,setQueues]=useState<Queue[]>(['검토 대기']);
   const [multi,setMulti]=useState(false);
-  const [reviewer,setReviewer]=useState(demo?'시연 담당자':'');
+  // Keep the name across filter resets and tabs without rerendering up to
+  // 200 article rows for each keystroke.
+  const reviewer=useRef(demo?'시연 담당자':'');
+  const restoreReviewer=useCallback((input:HTMLInputElement|null)=>{
+    if(input)input.value=reviewer.current;
+  },[]);
   const [limit,setLimit]=useState(12);
   const scan=watch.scan;
   const domestic=isDomesticInput(watch.input);
@@ -196,8 +201,9 @@ function Results({watch,local,busy,decide,openDesk,demo=false,guided=false,pendi
       },
       after:reviewing&&(
         <div className="fm-tools">
-          <label className="pm-by">검수자<input placeholder={demo?'체험용 이름':'이름 또는 업무 ID'} maxLength={50} value={reviewer} onChange={e=>{setReviewer(e.target.value);setNeedReviewer(false);}}/></label>
-          <button disabled={!chosen.length||busy} className="fm-primary" onClick={()=>openDesk(chosen,edition,day,demo?reviewer:undefined)}>
+          <label className="pm-by">검수자<input ref={restoreReviewer} placeholder={demo?'체험용 이름':'이름 또는 업무 ID'} maxLength={50}
+            defaultValue={demo?'시연 담당자':''} onChange={e=>{reviewer.current=e.target.value;if(needReviewer)setNeedReviewer(false);}}/></label>
+          <button disabled={!chosen.length||busy} className="fm-primary" onClick={()=>openDesk(chosen,edition,day,demo?reviewer.current:undefined)}>
             선정 {chosen.length}건 {demo?'보고서 만들기':'검수실로'} <Icon name="forward" size={17}/>
           </button>
         </div>
@@ -286,9 +292,9 @@ function Results({watch,local,busy,decide,openDesk,demo=false,guided=false,pendi
             const icon={include:'check',priority:'priority',exclude:'exclude',reset:'undo',follow:null,mute:null} as const;
             const symbol=icon[c];
             return <button type="button" data-choice={c} key={c} disabled={busy||r.decisions.length>=20} onClick={event=>{
-              if(!reviewer.trim()){setNeedReviewer(true);document.querySelector<HTMLInputElement>('.pm-by input')?.focus();return;}
+              if(!reviewer.current.trim()){setNeedReviewer(true);document.querySelector<HTMLInputElement>('.pm-by input')?.focus();return;}
               const reason=event.currentTarget.closest('article')?.querySelector<HTMLInputElement>('.pm-reason-field')?.value||'';
-              decide({action:'decision',url:a.url,at:r.at,version:r.decisions.length,choice:c,reviewer,reason});
+              decide({action:'decision',url:a.url,at:r.at,version:r.decisions.length,choice:c,reviewer:reviewer.current,reason});
             }}>{symbol&&<Icon name={symbol} size={16}/>}{choices[c]}</button>;
           }
           return <article className="pm-row" key={a.url+'-'+r.decisions.length}>
