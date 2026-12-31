@@ -10,7 +10,11 @@ const nextConfig: NextConfig = {
     unoptimized: true,
   },
   outputFileTracingIncludes: {
-    '/*': [
+    '/api/customer/world-cup': [
+      './data/football-world-cup-journalist.latest.json',
+      './output/football-world-cup-journalist/latest.json',
+    ],
+    '/api/customer/world-cup/*': [
       './data/football-world-cup-journalist.latest.json',
       './output/football-world-cup-journalist/latest.json',
       './data/football-world-cup-human-interest-pilot.canonical.json',

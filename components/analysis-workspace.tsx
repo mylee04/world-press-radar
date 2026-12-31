@@ -119,7 +119,7 @@ function Workspace({demo,initial,showExamples}:{demo:boolean;initial:Kind;showEx
   }
   return <div className="fm an">
     <header className="fm-head">
-      <div><div className="fm-eyebrow">World Press Radar　/　Analysis</div>
+      <div>
         <h1>정책 보도와 홍보 성과 {demo&&<small>가상 예시</small>}</h1></div>
       <div className="fm-tools">
         {showExamples&&<button disabled={busy} onClick={showExamples}>{demo?'내 분석으로 돌아가기':'예시 보기'}</button>}

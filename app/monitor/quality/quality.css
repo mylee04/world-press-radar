@@ -34,3 +34,6 @@
 .pq-trial a {color:var(--teal);font-weight:650}
 .pq-trial table {background:white}
 .pq-form fieldset {min-width:0}
+.pq .pq-examples {border-top:1px solid var(--line);padding:15px 0}
+.pq .pq-examples>summary {color:var(--teal);font-size:14px}
+.pq #clipping,.pq #broadcast {scroll-margin-top:16px}

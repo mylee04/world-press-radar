@@ -1,7 +1,6 @@
 import { ArticleStorageNotice } from '@/components/article-storage-notice';
 import { PressWorkspace } from '@/components/press-workspace';
 import '../monitor.css';
-import '../evaluation.css';
 import './match.css';
 import './insights.css';
 import './briefings.css';

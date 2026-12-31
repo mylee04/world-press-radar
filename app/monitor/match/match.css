@@ -1,15 +1,5 @@
 .pm {padding-bottom: 40px}
 .pm .pm-panel, .pm-current, .pm-review {padding: 20px; background: white; border: 1px solid var(--line); border-radius: 15px}
-.pm .pm-intro, .pm .pm-summary {display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 20px 24px; border-radius: 14px; background: var(--navy); color: white}
-.pm .pm-intro h2 {color: white}
-.pm .pm-intro p {margin-top: 6px; color: #d4e7ea; font-size: 14px}
-.pm .pm-intro a {flex: none; color: #103849; background: #aaecd9; text-decoration: none; border-radius: 9px; padding: 9px 14px; font-weight: 650}
-.pm .pm-summary {align-items: start; margin: 12px 0}
-.pm .pm-summary span {color: #cfeced}
-.pm .pm-summary details {flex-shrink: 0; color: #a5edda}
-.pm .pm-summary ul {color: white; padding-inline-start: 17px; font-size: 13px}
-.pm-switch {align-items: end}
-.pm-switch label {min-width: min(270px,100%)}
 .pm-form {display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; margin-bottom: 14px}
 .pm-form label:has(textarea[rows="5"]) {grid-row: span 2}
 .pm-panel .fm-dim {margin: 10px 0 18px}
@@ -17,25 +7,18 @@
 .pm details p {margin: 7px 0}
 .pm-by {display: flex!important; align-items: center}
 .pm .pm-by input {width: 165px}
-.pm-row {padding: 19px 0; border-top: 1px solid var(--line)}
 .pm .pm-notes {padding-bottom: 16px}
-.pm-row h3 {margin: 7px 0; font-size: 18px; line-height: 1.45}
 .pm-row h3 a {color: var(--navy); text-decoration: none}
 .pm-row h3 a:hover {text-decoration: underline}
 .pm-row b {color: var(--teal)}
 .pm-alert {color: var(--warn)}
-.pm-reasons, .pm-act {display: flex; flex-wrap: wrap; gap: 6px}
 .pm-reasons {margin: 10px 0; font-size: 13px; color: #415e70}
 .pm-reasons span {padding: 4px 8px; background: var(--shade); border-radius: 6px}
-.pm .pm-act {margin-top: 12px}
-.pm .pm-act input {flex: 1 1 205px}
 .pm .pm-act button {font-size: 13px}
 .pm .pm-empty {padding: 28px; text-align: center; background: var(--shade); color: var(--muted); border-radius: 10px}
 @media (max-width: 720px) {
- .pm .pm-intro, .pm .pm-summary {flex-direction: column; align-items: start}
- .pm .pm-panel,.pm .pm-intro,.pm .pm-current,.pm .pm-summary,.pm .pm-review {padding: 15px}
+ .pm .pm-panel,.pm .pm-current,.pm .pm-review {padding: 15px}
  .pm-form {grid-template-columns: 1fr}
- .pm .pm-act input {flex-basis: 100%}
  .pm .pm-act button {padding: 6px 9px}
 }
 .pm-checkpoint {display: flex; gap: 5px 18px; flex-wrap: wrap; font-size: 13px; padding: 10px 12px; margin-bottom: 12px; border-radius: 8px; background: #e9f5ef; color: #0b6057}
@@ -50,7 +33,74 @@
 .pm-alert-strip {display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 12px 0; background: #ffeedb; padding: 9px 15px; border-radius: 12px; color: #7e371e}
 .pm-alert-strip span {font-size: 13px; flex: 1 1 260px}
 .pm-alert-strip button {font-size: 13px}
-.pm .pm-summary a.pm-outlets {color:#b6f2e3;flex-shrink:0;font-weight:600}
 .pm-summary details ul {max-height:290px;overflow:auto}
 .pm .pm-region {gap:12px;margin:8px 0 15px}
 .pm .pm-region label {min-width:150px}
+.pm .pm-title {margin-bottom:16px}
+.pm .pm-desk-link {font-size:14px;font-weight:600;text-decoration:none}
+.pm .pm-title h1 {font-size:clamp(22px,3vw,30px)}
+.pm .pm-title small {margin-left:4px}
+.pm-tasks {display:flex;align-items:center;gap:24px;border-bottom:1px solid var(--line);margin-bottom:17px}
+.pm .pm-tasks>button {font-weight:600;background:none;padding:10px 0 12px;border:none;border-radius:0;color:var(--muted);font-size:15px}
+.pm .pm-tasks>button[aria-pressed=true] {background:none;box-shadow:inset 0 -3px var(--teal);color:var(--teal);font-weight:750}
+.pm-filter,.pm-options {font-size:14px;color:var(--teal);margin:12px 0}
+.pm .pm-filter summary,.pm .pm-options summary {font-size:14px;color:var(--teal);font-weight:550}
+.pm .pm-filter .pm-issues {padding:12px 0 0}
+.pm .pm-queues {display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.pm .pm-queues button,.pm .pm-queues select {min-height:36px;padding:6px 12px;font-size:14px}
+.pm .pm-queues select {width:auto;color:var(--muted)}
+.pm .pm-queues button b {font-variant-numeric:tabular-nums;margin-left:3px}
+.pm .pm-review-head {margin-bottom:10px;gap:12px}
+.pm .pm-review .fm-dim {font-size:13px}
+.pm .pm-review-head + p {margin:0 0 10px}
+.pm .pm-review-foot {display:flex;align-items:center;flex-wrap:wrap;gap:14px;border-top:1px solid var(--line);padding-top:12px}
+.pm .pm-review-foot button {font-size:13px}
+.pm .pm-review .pm-notes {border-top:1px solid var(--line);padding:14px 0 0}
+.pm .pm-options .pm-form {margin-top:12px}
+.pm .pm-risk-link {margin-block:10px;font-size:14px}
+@media(max-width:640px) {
+  .pm .pm-title {gap:8px;margin-bottom:10px}
+  .pm .pm-title h1 {font-size:21px}
+  .pm .pm-title small {font-size:11px}
+  .pm .pm-desk-link {font-size:13px}
+  .pm .pm-review {padding:13px}
+  .pm .pm-review-head .fm-tools {display:grid;grid-template-columns:1fr auto;gap:10px;width:100%}
+  .pm .pm-by {display:grid!important;grid-template-columns:auto 1fr;gap:5px}
+  .pm .pm-by input {width:100%;font-size:14px}
+  .pm .pm-review-head .fm-primary {padding:8px 10px}
+  .pm .pm-tasks {gap:18px}
+  .pm .pm-tasks>button {font-size:14px}
+  .pm .pm-queues {gap:6px}
+  .pm .pm-queues button,.pm .pm-queues select {font-size:13px;padding:6px 9px}
+}
+.pm .pm-row {display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:16px;align-items:center;padding:16px 0;border-top:1px solid var(--line)}
+.pm-row .pm-meta {color:var(--muted);font-size:13px;gap:5px 10px}
+.pm-row h3 {grid-column:1;margin:4px 0;font-size:17px;line-height:1.5;overflow-wrap:anywhere}
+.pm-row .pm-act {grid-column:2;grid-row:1/3;display:flex;gap:6px;flex-wrap:wrap}
+.pm .pm-act button {min-height:34px;padding:6px 13px}
+.pm-row .pm-explain {grid-column:1/-1}
+.pm-row .pm-explain summary {display:inline list-item;font-size:13px;font-weight:500;color:var(--muted)}
+.pm-reasons {display:flex;gap:5px;flex-wrap:wrap}
+.pm-reason .pm-reason-field {flex:1 1 240px}
+@media(max-width:680px) {
+  .pm .pm-row {grid-template-columns:1fr;gap:3px}
+  .pm-row .pm-act {grid-area:auto;margin:3px 0}
+  .pm-row .pm-meta {font-size:12px}
+  .pm .pm-act button {flex:1 1 auto;padding-inline:9px}
+}
+
+.pm .pm-current {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 16px;margin-bottom:10px}
+.pm .pm-switch {display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex:1}
+.pm .pm-switch label {width:min(360px,100%)}
+.pm .pm-config[open] {flex-basis:100%}
+.pm .pm-config summary,.pm .pm-summary summary {cursor:pointer;color:var(--teal);font-size:14px}
+.pm .pm-config .fm-tools {margin-top:10px}
+.pm .pm-summary {color:var(--muted);font-size:14px;margin:10px 0}
+.pm .pm-summary ul {padding-inline-start:20px;font-size:13px}
+@media(max-width:760px) {
+  .pm .pm-current {display:grid;grid-template-columns:1fr auto;gap:8px;padding:12px}
+  .pm .pm-switch {display:contents}
+  .pm .pm-switch label {width:100%;grid-column:1/-1}
+  .pm .pm-config {grid-column:1/-1}
+  .pm .pm-switch button {min-height:36px;padding:6px 10px}
+}

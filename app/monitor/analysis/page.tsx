@@ -1,6 +1,5 @@
 import { ArticleStorageNotice } from '@/components/article-storage-notice';
 import { AnalysisWorkspace } from '@/components/analysis-workspace';
-import { MonitorScope } from '@/components/monitor-scope';
 import '../monitor.css';
 import './analysis.css';
 import '../match/policy-coverage.css';
@@ -11,7 +10,6 @@ export default async function AnalysisPage({searchParams}:{searchParams:Promise<
   const release=(await searchParams).kind==='release';
   return <div lang="ko">
     <ArticleStorageNotice/>
-    <MonitorScope analysis domestic match/>
     <AnalysisWorkspace key={String(release)} initial={release?'release':'policy'}/>
   </div>;
 }

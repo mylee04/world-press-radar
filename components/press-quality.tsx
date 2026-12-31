@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useCustomerAccess } from './customer-access-provider';
+import { PressEvaluation } from './press-evaluation';
 import { PressClipping } from './press-clipping';
 import { PressBroadcast } from './press-broadcast';
 import { kst } from '@/lib/foreign-monitor';
@@ -288,13 +289,17 @@ function ComparisonForm({signedIn}:{signedIn:boolean}){
 export function PressQuality(){
   const {hasToken,isReady}=useCustomerAccess();
   return <div className="fm pq">
-    <div className="fm-head"><div><div className="fm-eyebrow">Quality assessment</div><h1>기사 선별과 납품 검증</h1></div>
-      <a href="/monitor/match/">기관별 선별로 돌아가기</a></div>
-    {isReady&&<ComparisonForm signedIn={hasToken} key={String(hasToken)}/>}
-    <Replay/>
-    <h2>지면·방송 자료 검토</h2>
-    <p>사용 권한이 있는 파일을 이 기기에서만 검토합니다. 지면 공급과 방송 실시간 수신은 포함되지 않습니다.</p>
+    <div className="fm-head"><h1>기사 선별과 납품 검증</h1></div>
     <PressClipping/>
     <PressBroadcast/>
+    {isReady&&<ComparisonForm signedIn={hasToken} key={String(hasToken)}/>}
+    <details className="pq-examples">
+      <summary>국내 기사 선별 시험 기록</summary>
+      <Replay/>
+    </details>
+    <details className="pq-examples">
+      <summary>외신 선별 모의 평가</summary>
+      <PressEvaluation/>
+    </details>
   </div>;
 }

@@ -1,87 +1,59 @@
 'use client';
 
-import Link from 'next/link';
-import { useEffect, useState } from 'react';
-import { useCustomerAccess } from '@/components/customer-access-provider';
+import { useState, type FormEvent } from 'react';
+import { useCustomerAccess } from './customer-access-provider';
+import styles from './customer-panel.module.css';
 
-type CustomerAccessPanelProps = {
-  title?: string;
-  description?: string;
-  error?: string | null;
-};
+export function CustomerAccessPanel() {
+  const { isReady, hasToken, apiConfigured, savePending, authError, saveToken, clearToken, refreshAccess } = useCustomerAccess();
+  const [token, setToken] = useState('');
 
-export function CustomerAccessPanel({
-  title = 'Customer Access Required',
-  description = 'Dashboard counts and benchmark views are public. A valid API token or API key unlocks private map and source detail features.',
-  error = null,
-}: CustomerAccessPanelProps) {
-  const { hasToken, apiConfigured, savePending, authError, saveToken, clearToken } = useCustomerAccess();
-  const [draftToken, setDraftToken] = useState('');
-
-  useEffect(() => {
-    if (!hasToken) {
-      setDraftToken('');
+  async function login(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (savePending || !token.trim()) return;
+    if (await saveToken(token)) {
+      setToken('');
+      window.location.replace('/monitor/match/');
     }
-  }, [hasToken]);
-
-  const effectiveError = error || authError;
+  }
 
   return (
-    <div className="page-stack">
-      <section className="hero-panel compact">
-        <div className="eyebrow">Customer Access</div>
-        <h1>{title}</h1>
-        <p>{description}</p>
-      </section>
-
-      {!apiConfigured ? (
-        <section className="panel danger">
-          <div className="section-head">
-            <h2>Portal Misconfigured</h2>
-            <span>API unavailable</span>
-          </div>
-          <p className="muted">
-            `WORLDPRESSRADAR_API_BASE_URL` is not configured on the portal server, so this portal cannot proxy
-            customer data yet.
+    <section className={styles.panel} lang="ko">
+      <h1>{hasToken ? '기관 계정' : '기관 로그인'}</h1>
+      {!isReady ? <p role="status">로그인 상태를 확인하고 있습니다.</p> : hasToken ? (
+        <>
+          <p role={authError ? 'alert' : 'status'}>
+            {authError ? '로그아웃하지 못했습니다. 다시 시도하세요.' : '기관 계정으로 로그인했습니다.'}
           </p>
-        </section>
-      ) : null}
-
-      <section className="panel">
-        <div className="section-head">
-          <h2>Token</h2>
-          <span>{hasToken ? 'Stored in secure portal session' : 'Optional for private access'}</span>
-        </div>
-        {effectiveError ? <div className="danger-banner">{effectiveError}</div> : null}
-        <label>
-          <span>API token or API key</span>
-          <input
-            placeholder="Paste customer token (optional)"
-            type="password"
-            value={draftToken}
-            onChange={(event) => setDraftToken(event.target.value)}
-          />
-        </label>
-        <div className="toolbar">
-          <button
-            className="button"
-            type="button"
-            onClick={() => void saveToken(draftToken)}
-            disabled={!draftToken.trim() || savePending || !apiConfigured}
-          >
-            {savePending ? 'Saving...' : 'Save token'}
-          </button>
-          <button className="button" type="button" onClick={() => void clearToken()} disabled={!hasToken || savePending}>
-            Clear token
-          </button>
-          <Link href="/dashboard/">Go to Dashboard</Link>
-          <a href="/monitor/match/">기관별 기사 선별</a>
-          <Link href="/benchmark/">Open Benchmark</Link>
-        </div>
-        <div className="muted">
-          A valid token unlocks private map country/source drill-down and source-level detail views.
-        </div>
-      </section>
-    </div>
+          <div className={styles.actions}>
+            <a className={styles.primary} href="/monitor/match/">기관별 기사 선별</a>
+            <button type="button" onClick={() => void clearToken()} disabled={savePending}>로그아웃</button>
+          </div>
+        </>
+      ) : (
+        <>
+          {apiConfigured ? (
+            <form onSubmit={login}>
+              <label htmlFor="access-key">기관용 접속 키</label>
+              <input id="access-key" type="password" placeholder="발급받은 토큰 또는 API 키" required
+                value={token} autoComplete="off" disabled={savePending} onChange={event => setToken(event.target.value)} />
+              {authError && <p role="alert">
+                {authError.includes('token was rejected') ? '접속 키가 유효하지 않습니다. 발급받은 키를 확인하세요.' :
+                  '로그인에 실패했습니다. 잠시 후 다시 시도하세요.'}
+              </p>}
+              <button className={styles.primary} disabled={!token.trim() || savePending} type="submit">
+                {savePending ? '확인 중' : '로그인'}
+              </button>
+            </form>
+          ) : (
+            <>
+              <p role="alert">로그인 서버에 연결할 수 없습니다.</p>
+              <button type="button" onClick={() => void refreshAccess()}>다시 시도</button>
+            </>
+          )}
+          <a href="/contact/">접속 키 발급 문의</a>
+        </>
+      )}
+    </section>
   );
 }

@@ -67,18 +67,17 @@ export function PressLibrary(){
   const [example,setExample]=useState<ClipPage>();
   return <div className="fm pl">
     <div className="fm-head">
-      <div><div className="fm-eyebrow">World Press Radar　/　Library</div><h1>전자책 서가 <small>내부용</small></h1></div>
-      <a href="/monitor/match/">기관별 기사 선별</a>
+      <div><h1>전자책 서가 <small>내부용</small></h1></div>
     </div>
     <p>현재 계정에서 등록한 승인본을 최대 7일간 열람합니다. 기관 전산망 등록과 외부 발송은 별도로 확인하세요.</p>
     {!isReady?<p role="status">권한을 확인하고 있습니다.</p>:hasToken?<Catalog/>:
       <p className="pl-empty"><a href="/access/">로그인 후 서가 열기</a></p>}
-    <div className="pl-empty">
+    {!hasToken&&<div className="pl-empty">
       <div className="fm-line">
         <div><b>조간 전자책 체험</b><p className="fm-dim">가상 도시의 보도 요약 2건과 신문 지면 1건입니다.</p></div>
         {example?<EbookActions report={sampleReport} clips={[example]} autoOpen onDismiss={()=>setExample(undefined)}/>:
           <button className="fm-primary" disabled={!isReady} onClick={()=>setExample(sampleClip())}>예시 전자책 열기</button>}
       </div>
-    </div>
+    </div>}
   </div>;
 }

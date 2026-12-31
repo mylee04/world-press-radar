@@ -159,7 +159,7 @@ function Workspace({demo,toggle}:{demo:boolean;toggle?:()=>void}){
 
   return <div className="fm rk">
     <div className="fm-head">
-      <div><div className="fm-eyebrow">Risk review</div>
+      <div>
         <h1>국내외 위험 보도 검수 {demo&&<small>가상 예시</small>}</h1>
       </div>
       <div className="fm-tools">

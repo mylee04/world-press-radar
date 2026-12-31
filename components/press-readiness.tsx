@@ -9,7 +9,7 @@ function time(value:string|null|undefined) {
   return Number.isFinite(at) ? kst(at) : '미확인';
 }
 
-export function PressReadiness(props:ReadinessInput) {
+export function PressReadiness(props:ReadinessInput & {alertsOnly?:boolean}) {
   const {watch,board,demo,local}=props;
   const [now,setNow]=useState(()=>Date.now());
   useEffect(()=>{
@@ -19,6 +19,7 @@ export function PressReadiness(props:ReadinessInput) {
   },[demo,local]);
   const {notices,age,checked,exceptions,summaries,alerts,schedule,scheduled,failed,live}=pressReadiness(props,now);
   const priority=notices[0]?.severity;
+  if(props.alertsOnly && priority!=='critical')return null;
   const title=priority==='critical'?'조치 필요':priority==='review'?'확인 필요':'운영 기록';
   const b=board?.selected;
   const feeds=watch.scan?.feeds.length||0;

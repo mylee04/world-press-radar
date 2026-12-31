@@ -147,6 +147,13 @@ function Review({session}:{session:Session}){
 }
 
 export function PressBroadcast(){
+  const desk=useRef<HTMLDetailsElement>(null);
+  useEffect(()=>{
+    const open=()=>{if(location.hash==='#broadcast'&&desk.current)desk.current.open=true;};
+    open();
+    window.addEventListener('hashchange',open);
+    return ()=>window.removeEventListener('hashchange',open);
+  },[]);
   const [allowed,setAllowed]=useState(false);
   const [session,setSession]=useState<Session>();
   const [error,setError]=useState('');
@@ -168,7 +175,7 @@ export function PressBroadcast(){
     }catch(e){setError((e as Error).message);}
     finally{setBusy(false);}
   }
-  return <details className="bc-desk" onToggle={e=>{if(!e.currentTarget.open)e.currentTarget.querySelector('video')?.pause();}}>
+  return <details ref={desk} id="broadcast" className="bc-desk" onToggle={e=>{if(!e.currentTarget.open)e.currentTarget.querySelector('video')?.pause();}}>
     <summary>방송 자막 검토</summary>
     <p>이용 가능한 로컬 녹화 자료를 이 탭에서만 확인합니다. 외부 전송, 실시간 방송 수집, 자동 저장은 없습니다. 새로고침하면 작업이 사라집니다.</p>
     {session?<><Review session={session}/><button type="button" onClick={()=>{

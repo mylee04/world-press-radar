@@ -1,9 +1,5 @@
-import { ArticleStorageNotice } from '@/components/article-storage-notice';
-import { DashboardView } from '@/components/dashboard-view';
+import { redirect } from 'next/navigation';
 
-export default function DashboardPage() {
-  return <>
-    <ArticleStorageNotice dashboard />
-    <DashboardView />
-  </>;
+export default function Page() {
+  redirect('/monitor/match/');
 }

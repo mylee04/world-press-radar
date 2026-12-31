@@ -1,10 +1,5 @@
-import { Suspense } from 'react';
-import { MapView } from '@/components/map-view';
+import { redirect } from 'next/navigation';
 
-export default function MapPage() {
-  return (
-    <Suspense fallback={null}>
-      <MapView />
-    </Suspense>
-  );
+export default function Page() {
+  redirect('/monitor/match/?scope=world');
 }

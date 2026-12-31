@@ -88,9 +88,9 @@ export function PressAlerts({watch,local,demo=false}:Props) {
 
   return <section className="pa-panel" aria-label="국내 보도 위험 신호">
     <div className="pa-head">
-      <strong>{demo?'예시':local?'파일':'프로필 전체'} 위험 신호</strong>
+      <strong>위험 신호{alertLevels.every(level=>!groups[level].length)?' 없음':''}</strong>
       <div className="pa-levels">
-        {alertLevels.map(level=><button type="button" key={level} disabled={!groups[level].length}
+        {alertLevels.filter(level=>groups[level].length).map(level=><button type="button" key={level} disabled={!groups[level].length}
           data-level={level} aria-expanded={active===level} aria-controls={active===level ? listId : undefined}
           onClick={()=>setExpanded(active===level?null:level)}>
           {alertLabels[level]} <b>{groups[level].length}건</b>
@@ -101,14 +101,14 @@ export function PressAlerts({watch,local,demo=false}:Props) {
         {permission==='on'?'브라우저 알림 끄기':permission==='requesting'?'권한 확인 중':'브라우저 알림 켜기'}
       </button>}
     </div>
-    <p className="pa-info" role="status">
+    {(active||!!fresh?.size||permission!=='off')&&<p className="pa-info" role="status">
       {!!fresh?.size&&<strong>최근 선별에서 새로 감지 {fresh.size}건 · </strong>}
       {live && (watch.auto?'약 15분마다 자동 선별. ':'수동 선별 후 갱신. ')}
       {live && '브라우저 알림은 이 탭에서 현재 프로필을 열어 둔 동안만 작동합니다. '}
       논조는 추정치입니다.
       {permission==='blocked' && ' 브라우저의 사이트 설정에서 알림을 허용하세요.'}
       {permission==='unsupported' && ' 이 환경에서는 화면 알림만 지원합니다.'}
-    </p>
+    </p>}
     {active&&<ul id={listId} className="pa-evidence" aria-label={alertLabels[active]}>
       {groups[active].map(row=>{
         const {article:a} = row;

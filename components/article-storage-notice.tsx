@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 
-export function ArticleStorageNotice({dashboard=false}: {dashboard?:boolean}) {
+export function ArticleStorageNotice() {
   const [failure, setFailure] = useState<'unavailable'|'unknown'|null>(null);
   const [probe, setProbe] = useState(0);
   const [pending, setPending] = useState(false);
@@ -24,15 +24,11 @@ export function ArticleStorageNotice({dashboard=false}: {dashboard?:boolean}) {
   }, [probe]);
   if (!failure) return null;
   const unavailable = failure === 'unavailable';
-  return <aside className="article-storage-notice" role="alert" lang={dashboard ? 'en' : 'ko'}>
+  return <aside className="article-storage-notice" role="alert" lang="ko">
     <div>
-      <strong>{dashboard
-        ? unavailable ? 'Live article database unavailable' : 'Unable to verify live article access'
-        : unavailable ? '기사 DB 장애 · 저장 기사 검색 불가' : '기사 DB 조회 상태를 확인할 수 없습니다'}</strong>
-      <div>{dashboard
-        ? 'Dashboard figures may be from an earlier snapshot. Check the update time before using them.'
-        : '저장한 JSON과 검수 사본을 열 수 있습니다. 관리자의 웹 기사 선별은 별도로 동작합니다.'}</div>
+      <strong>{unavailable ? '기사 DB 장애 · 저장 기사 검색 불가' : '기사 DB 조회 상태를 확인할 수 없습니다'}</strong>
+      <div>저장한 검수 사본을 열 수 있습니다. 웹 기사 선별은 별도로 동작합니다.</div>
     </div>
-    <button disabled={pending} onClick={() => setProbe(p => p + 1)}>{dashboard ? 'Check again' : '다시 확인'}</button>
+    <button disabled={pending} onClick={() => setProbe(p => p + 1)}>다시 확인</button>
   </aside>;
 }

@@ -1,5 +1,5 @@
-import { BenchmarkView } from '@/components/benchmark-view';
+import { redirect } from 'next/navigation';
 
-export default function BenchmarkPage() {
-  return <BenchmarkView />;
+export default function Page() {
+  redirect('/monitor/quality/');
 }

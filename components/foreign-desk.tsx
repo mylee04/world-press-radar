@@ -218,12 +218,11 @@ export function ForeignDesk({mode,domestic=false,initialBatch,initialTitle,initi
   return <div lang="ko" className="fm">
     <div className="fm-head">
       <div>
-        <div className="fm-eyebrow">World Press Radar　/　{domestic ? 'Korea' : 'Foreign press'}</div>
+
         <h1>{domestic ? '국내 언론 검수실' : '외신 검수실'} <small>{datasets[view]}</small></h1>
       </div>
       <div className="fm-tools">
-        {mode !== 'offline' && <a href={domestic ? "/monitor/match/" : "/monitor/match/?scope=world"}>기관별 기사 선별</a>}
-        {mode === 'guest' && <a href="/access/">고객 로그인</a>}
+        {mode !== 'offline' && (mode!=='guest'||domestic) && <a href={domestic ? "/monitor/match/" : "/monitor/match/?scope=world"}>기관별 기사 선별</a>}
         {view !== 'example' && <button disabled={busy} onClick={() => { if (confirmReplace()) replace(demoBatch(),'example'); }}>예시</button>}
         <input ref={picker} hidden type="file" accept=".json,application/json" multiple aria-label="뉴스 JSON 파일"
           onChange={e => { const files = Array.from(e.target.files || []); e.target.value = ''; void loadFiles(files); }}/>

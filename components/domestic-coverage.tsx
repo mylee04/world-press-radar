@@ -69,8 +69,8 @@ export function DomesticCoverage() {
   }
   return <div className="fm dc">
     <header className="fm-head">
-      <div><div className="fm-eyebrow">World Press Radar　/　Korea</div><h1>국내 매체 대조</h1></div>
-      <div className="fm-tools"><a href="/monitor/match/">기관별 기사 선별</a>
+      <div><h1>국내 매체 대조</h1></div>
+      <div className="fm-tools">
         <button className="fm-primary" onClick={download}>{names.length?'대조 결과':'등록 목록'} {rows.length}곳 CSV</button>
       </div>
     </header>

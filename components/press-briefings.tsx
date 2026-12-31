@@ -18,7 +18,7 @@ import { ForeignReport } from './foreign-report';
 
 const states={draft:'검수 대기',approved:'승인 완료',queued:'전송 예약',sending:'전송 중',sent:'수신 서버 접수',failed:'전송 결과 미확인'};
 type Command=Record<string,unknown>;
-type Props={pending?:{current:boolean};watch:Watch;demo:boolean;local:boolean;loadClips:(q:Command)=>Promise<{clips:ClipPage[]}>;send:(q:Command)=>Promise<Board>};
+type Props={visible:boolean;pending?:{current:boolean};watch:Watch;demo:boolean;local:boolean;loadClips:(q:Command)=>Promise<{clips:ClipPage[]}>;send:(q:Command)=>Promise<Board>};
 
 const timestamp=(at:number)=>new Date(at+9*3600000).toISOString().slice(0,23).replace('T',' ');
 function DeliveryEvidence({b}:{b:Brief}){
@@ -60,7 +60,7 @@ function DeliveryEvidence({b}:{b:Brief}){
   </div>;
 }
 
-export function PressBriefings({watch,demo,local,send,pending,loadClips}:Props) {
+export function PressBriefings({visible,watch,demo,local,send,pending,loadClips}:Props) {
   const [board,setBoard]=useState<Board>();
   const [settings,setSettings]=useState<Schedule>(defaultSchedule);
   const [day,setDay]=useState('');
@@ -220,8 +220,8 @@ export function PressBriefings({watch,demo,local,send,pending,loadClips}:Props) 
     op==='approve'?'승인했습니다. 아래에서 문서를 확인하세요.':'초안을 저장했습니다.');
   const content=b&&editing;
   return <>
-    <PressReadiness watch={watch} board={board} demo={demo} local={local}/>
-    <section className="pb" aria-label="조간·석간 보고서">
+    {!local&&<PressReadiness watch={watch} board={board} demo={demo} local={local} alertsOnly={!visible}/>}
+    <section hidden={!visible} className="pb" aria-label="조간·석간 보고서">
       <div className="fm-line pb-top">
         <h2>조간·석간 보고서</h2>
         <span className="pb-badge">{demo?'가상 예시':local?'현재 탭':s.enabled&&watch.auto?'자동 준비 중':'수동 준비'}</span>
@@ -419,7 +419,7 @@ export function PressBriefings({watch,demo,local,send,pending,loadClips}:Props) 
       {message&&<p role="status">{message}</p>}
       {error&&<p role="alert" className="fm-warn">{error}</p>}
     </section>
-    {b&&ready&&editing&&!waiting&&(daily&&board?.daily?
+    {visible&&b&&ready&&editing&&!waiting&&(daily&&board?.daily?
       <ForeignReport domestic daily label={watch.criteria.name+' · 일일 브리핑'} demo={demo} partial={board.daily.partial}
         entries={board.daily.entries} scheduled={board.daily.issue} overview={board.daily.overview} approvedTime={board.daily.approvedTime}/>:
       <ForeignReport domestic clips={clips} daily={b.issue.daily} label={watch.criteria.name+(correction?' · 수정 '+correction+'차':'')} demo={demo} partial={b.partial}
