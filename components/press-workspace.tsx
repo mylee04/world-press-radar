@@ -99,7 +99,8 @@ function DeskLink({domestic}:{domestic:boolean}) {
   </a>;
 }
 
-function Results({watch,local,busy,decide,openDesk,demo=false,pendingBrief,trends}:{
+function Results({watch,local,busy,decide,openDesk,demo=false,pendingBrief,trends,access,paused}:{
+  access?:Portal['access']; paused?:boolean;
   trends?:Portal['trends'];
   pendingBrief?:{current:boolean};
   watch:Watch;local:boolean;busy:boolean;decide:(command:Command)=>void;demo?:boolean;openDesk:(rows:Screened[],edition:Edition,day:string)=>void;
@@ -231,7 +232,7 @@ function Results({watch,local,busy,decide,openDesk,demo=false,pendingBrief,trend
         {!local&&!!watch.riskSummary?.pending&&<p className="pm-risk-link">
           <a href={'/monitor/risk/?profile='+encodeURIComponent(watch.id)}>위험 검수 대기 {watch.riskSummary.pending}건 보기</a>
         </p>}
-        {domestic&&!local&&<PressAlerts watch={watch} local={local} demo={demo}/>}
+        {domestic&&!local&&<PressAlerts key={access} watch={watch} local={local} demo={demo} paused={paused}/>}
       </div>
       {!inReports&&filterBar}
       {!domestic && alerts.length>0 && <div className="pm-alert-strip" role="status">
@@ -541,7 +542,7 @@ function Panel({open,domestic,demo=false}:{open:(draft:Draft)=>void;domestic:boo
               }}>프로필 삭제</button></>}
           </details>
         </div>
-        <Results trends={portal.trends} pendingBrief={pendingBrief} key={watch.id} watch={watch} local={!!local} busy={working||(!local&&viewer)} decide={decide} openDesk={openDesk}/>
+        <Results access={portal.access} paused={!!error} trends={portal.trends} pendingBrief={pendingBrief} key={watch.id} watch={watch} local={!!local} busy={working||(!local&&viewer)} decide={decide} openDesk={openDesk}/>
       </>}
     </>}
   </>;

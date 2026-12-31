@@ -1,3 +1,5 @@
+import { staffLibraryFor, type StaffLibrary } from './press-staff';
+import { periodView, recordsFor, startPeriod } from './press-periods';
 import { accessFor, canPerform, changesPressData, pressOperation, type PressAccess } from './press-access';
 import { readEvents, updateEvents } from './press-audit';
 import { pressRequestBytes, plateRequestBytes, pressRowLimit } from './press-limits';
@@ -26,6 +28,7 @@ import { choices, semanticInput, parseCriteria, scoreRows, screeningTexts, type 
 
 type StoredWatch = ScheduledWatch & TrendWatch & StudyWatch & RiskWatch;
 type Policy = {
+  staffLibrary?:StaffLibrary;
   pressAccess?:PressAccess;
   tokenHash:string; roles:Set<'read'|'admin'>; tenant:string|null; maxLimit:number;
   allowedCountries?:string[]; allowedSources?:string[]; allowedLanguages?:string[]; allowedSections?:string[];
@@ -93,7 +96,7 @@ function view(p:Policy, id:string,scope:string|null){
     access:accessFor(p),rss:rssAllowed(p),
     trends:scope==='kr'?watches.map(w=>trendView(w,Date.now())):undefined,
     list:watches.map(w=>({id:w.id,name:w.criteria.name,auto:w.auto,input:w.input,running:watchers.has(w.id),error:w.error})),
-    watch:selected?{...selected,desk:undefined,trend:undefined,studies:undefined,riskBook:undefined,riskSummary:riskSummary(selected),running:watchers.has(selected.id)}:null,
+    watch:selected?{...selected,desk:undefined,trend:undefined,studies:undefined,periods:undefined,riskBook:undefined,riskSummary:riskSummary(selected),running:watchers.has(selected.id)}:null,
   };
 }
 let rssCache:{at:number; pending:ReturnType<typeof collectForeignRss>}|undefined;
@@ -194,6 +197,10 @@ async function run(p:Policy,w:StoredWatch) {
       const permitted=fresh.filter(r=>!suppressed.has(articleKey(r)));
       for(const s of studiesFor(all)){
         if(!studies.some(old=>old.id===s.id))continue;
+        if(current.scan.partial && s.profiles.includes(w.id)){
+          const report=recordsFor(all).find(r=>r.id===s.id);
+          if(report)report.partial=true;
+        }
         collectStudy(s,current,permitted,vectors,Date.now(),Date.parse(at));
         if(model!=='keyword-only')s.model=model;
       }
@@ -316,6 +323,7 @@ function analysisRequest(p:Policy,q:Record<string,unknown>,all:StoredWatch[]):An
   const ids=watches.map(w=>w.id);
   const readable=()=>studiesFor(watches).filter(s=>s.profiles.every(id=>ids.includes(id)));
   const existing=readable();
+  const records=()=>recordsFor(watches).filter(r=>r.profiles.every(id=>ids.includes(id)));
   if(q.op==='create'){
     if(existing.length>=12)throw new BadRequest('분석은 최대 12개입니다. 종료한 분석을 먼저 삭제하세요.');
     let study;
@@ -324,16 +332,32 @@ function analysisRequest(p:Policy,q:Record<string,unknown>,all:StoredWatch[]):An
     (owner.studies??=[]).push(study);
     save(p,all);
     void seedAnalysis(p,study,watches).catch(()=>console.error('[press-monitor] cannot initialize analysis'));
+  }else if(q.op==='forget'){
+    const record=records().find(r=>r.id===q.id&&r.enabled===q.enabled);
+    if(!record)throw new BadRequest('정기 집계 목록을 새로고침하세요.');
+    const owner=watches.find(w=>w.id===record.profiles[0])!;
+    owner.periods=owner.periods!.filter(r=>r!==record);
+    save(p,all);
   }else if(q.op!=='open'){
     const study=existing.find(s=>s.id===q.id);
     if(!study)throw new BadRequest('분석을 다시 선택하세요.');
-    if(q.op==='decide'){
+    if(q.op==='track'){
+      if(q.revision!==study.revision)throw new BadRequest('검수 내역을 새로고침하세요.');
+      if(records().some(r=>r.id===study.id))throw new BadRequest('이미 정기 집계에 포함한 분석입니다.');
+      if(recordsFor(all).length>=1200)throw new BadRequest('집계 한도에 도달했습니다. 이전 집계를 내보내고 정리하세요.');
+      const owner=watches.find(w=>w.id===study.profiles[0])!;
+      const record=startPeriod(study,now);
+      record.partial||=watches.some(w=>study.profiles.includes(w.id)&&!!(w.trimmed||w.error||w.scan?.partial));
+      (owner.periods??=[]).push(record);
+      save(p,all);
+    }else if(q.op==='decide'){
       try{decideStudy(study,q,now);}catch(e){throw new BadRequest((e as Error).message);}
       save(p,all);
     }else if(q.op==='remove'){
       if(q.revision!==study.revision)throw new BadRequest('다른 검수 내역이 있습니다. 새로고침해 주세요.');
       const owner=watches.find(w=>w.id===study.profiles[0])!;
       owner.studies=owner.studies!.filter(s=>s.id!==study.id);
+      if(owner.periods)owner.periods=owner.periods.filter(r=>r.id!==study.id);
       save(p,all);
     }else if(q.op==='scan'){
       const available=watches.filter(w=>study.profiles.includes(w.id)&&!watchers.has(w.id)&&
@@ -343,7 +367,7 @@ function analysisRequest(p:Policy,q:Record<string,unknown>,all:StoredWatch[]):An
     }else throw new BadRequest('지원하지 않는 분석 요청입니다.');
   }
   const studies=readable();
-  return {now,studies,pending:studies.filter(s=>analyzing.has(s.id)).map(s=>s.id),
+  return {now,access:accessFor(p),studies,periods:records().map(r=>periodView(r,studies.find(s=>s.id===r.id))),pending:studies.filter(s=>analyzing.has(s.id)).map(s=>s.id),
     profiles:watches.map(w=>({id:w.id,name:w.criteria.name,input:w.input,auto:w.auto,
       at:w.scan?.at,retained:w.rows.length,trimmed:w.trimmed,running:watchers.has(w.id),
       failed:!!w.error,partial:!!w.scan?.partial}))};
@@ -375,7 +399,7 @@ async function readCommand(req:IncomingMessage,allowPlates=false){
     throw new BadRequest('요청이 너무 큽니다.');
   return body;
 }
-export async function pressRequest(req:IncomingMessage,p:Policy,url:URL) {
+export async function pressRequest(req:IncomingMessage,p:Policy,url:URL,peers:Policy[]=[]) {
   const access=accessFor(p);
   const scope=url.searchParams.get('scope');
   const denied={status:403,body:{message:'이 계정에는 해당 업무 권한이 없습니다.'}};
@@ -390,7 +414,7 @@ export async function pressRequest(req:IncomingMessage,p:Policy,url:URL) {
     const q=req.method==='POST'?await readCommand(req,scope==='kr'):{};
     if(req.method==='POST')operation=pressOperation(q);
     const result=operation==='invalid'?{status:400,body:{message:'지원하지 않는 요청입니다.'}}:
-      operation && !canPerform(access,operation)?denied:await handlePressRequest(req,p,url,q);
+      operation && !canPerform(access,operation)?denied:await handlePressRequest(req,p,url,q,peers);
     if(operation && (changesPressData(operation)||result.status>=400)){
       try{updateEvents(eventPath(p),Date.now(),{operation,access,status:result.status});}
       catch{console.error('[press-monitor] cannot record account history');}
@@ -401,7 +425,7 @@ export async function pressRequest(req:IncomingMessage,p:Policy,url:URL) {
     return {status:500,body:{message:'프로필 저장소를 확인하세요.'}};
   }
 }
-async function handlePressRequest(req:IncomingMessage,p:Policy,url:URL,q:Awaited<ReturnType<typeof readCommand>>) {
+async function handlePressRequest(req:IncomingMessage,p:Policy,url:URL,q:Awaited<ReturnType<typeof readCommand>>,peers:Policy[]) {
   try {
     const scope=url.searchParams.get('scope');
     if(scope==='quality'){
@@ -448,19 +472,41 @@ async function handlePressRequest(req:IncomingMessage,p:Policy,url:URL,q:Awaited
         return {status:200,body:{matches,model,at}};
       } catch {return {status:503,body:{message:'제목 분석 실패. 의미 모델 연결을 확인하세요.'}};}
     }
-    const all=load(p);
     if(q.action==='library' && scope==='kr'){
-      const issues=visibleWatches(all,scope).filter(w=>w.input!=='kr'||rssAllowed(p)).flatMap(w=>
-        (w.desk?.reports??[]).filter(b=>b.publishedAt&&b.approvedAt&&b.status!=='draft').map(b=>({w,b})));
-      if(q.op==='list')return {status:200,body:{books:issues.map(({w,b})=>({
-        id:w.id,name:w.criteria.name,key:b.key,due:b.issue.due,publishedAt:b.publishedAt!,
+      const staff=staffLibraryFor(p,peers);
+      if(p.staffLibrary&&!staff)throw new BadRequest('직원 서가의 기관과 계정 범위를 확인하세요.');
+      const owner=staff?.owner??p;
+      const audience=staff?createHash('sha256').update(JSON.stringify([owner.tenant,staff.group])).digest('hex'):undefined;
+      const all=load(owner);
+      const posted=(b:Brief)=>audience&&b.staffPost?.audience===audience?b.staffPost.at:undefined;
+      const issues=visibleWatches(all,scope).filter(w=>w.input!=='kr'||rssAllowed(owner)).flatMap(w=>
+        (w.desk?.reports??[]).filter(b=>b.publishedAt&&b.approvedAt&&b.status!=='draft'&&
+          (staff?.mode!=='reader'||posted(b))).map(b=>({w,b})));
+      const listing=()=>({status:200,body:{access:accessFor(p),staffMode:staff?.mode,books:issues.map(({w,b})=>({
+        id:w.id,name:w.criteria.name,key:b.key,due:b.issue.due,publishedAt:b.publishedAt!,staffAt:posted(b),
         approvedAt:b.approvedAt,revision:b.corrections?.length??0,partial:b.partial,
         articles:b.edits.filter(e=>e.include).length,clips:b.plates?.count??0,
-      })).sort((a,b)=>b.publishedAt-a.publishedAt)}};
+      })).sort((a,b)=>b.publishedAt-a.publishedAt)}});
+      if(q.op==='list')return listing();
       const item=issues.find(({w,b})=>w.id===q.id&&b.key===q.key&&b.publishedAt===q.publishedAt&&b.approvedAt===q.approvedAt);
-      if(q.op!=='read'||!item)throw new BadRequest('서가에 등록된 판을 다시 선택하세요.');
-      return {status:200,body:publication(item.w,item.b,plateDir(p))};
+      if(!item)throw new BadRequest('서가에 등록된 판을 다시 선택하세요.');
+      const {w,b}=item;
+      if(q.op==='read'){
+        if(staff?.mode==='reader'&&q.staffAt!==posted(b))throw new BadRequest('게시 상태가 바뀌었습니다. 목록을 새로고침하세요.');
+        return {status:200,body:publication(w,b,plateDir(owner))};
+      }
+      if(staff?.mode!=='manager'||!audience||q.staffAt!==posted(b))
+        throw new BadRequest('직원 서가 권한과 게시 상태를 다시 확인하세요.');
+      if(q.op==='post'&&!posted(b)&&q.rights===true){
+        // Verify the current approved files before making this edition visible.
+        publication(w,b,plateDir(owner));
+        b.staffPost={at:Date.now(),audience};
+      }else if(q.op==='unpost'&&posted(b))delete b.staffPost;
+      else throw new BadRequest('직원 열람 허용 범위와 등록 상태를 확인하세요.');
+      save(owner,all);
+      return listing();
     }
+    const all=load(p);
     let current=visibleWatches(all,scope).find(w=>w.id===q.id);
     if(q.action==='brief') {
       if(!current || scope!=='kr' || !isDomesticInput(current.input) || (current.input==='kr' && !rssAllowed(p)))

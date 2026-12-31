@@ -1,3 +1,5 @@
+import {expirePeriods, freezePeriod, type PeriodRecord} from './press-periods';
+import type { PressAccess } from './press-access';
 import { canonicalArticleUrl } from './foreign-stories';
 import { normalize } from './foreign-monitor';
 import { dot, koreanNamePattern, lastChoice, semanticInput, type Corpus, type Screened, type Watch } from './press-match';
@@ -14,11 +16,11 @@ export type Study=AnalysisReport & {
   message:string; aliases:string[]; profiles:string[]; created:number; revision:number;
   strictTerms?:boolean; limited?:boolean; scans:Record<string,number>; model?:string; fallback?:boolean;
 };
-export type StudyWatch=Watch & {studies?:Study[]};
+export type StudyWatch=Watch & {studies?:Study[];periods?:PeriodRecord[]};
 export type StudyProfile=Pick<Watch,'id'|'input'|'auto'|'running'|'trimmed'> & {
   name:string; at?:string; failed:boolean; partial:boolean; retained:number;
 };
-export type AnalysisBoard={profiles:StudyProfile[];studies:Study[];pending:string[];now:number};
+export type AnalysisBoard={access?:PressAccess;periods?:PeriodRecord[];profiles:StudyProfile[];studies:Study[];pending:string[];now:number};
 export const dayMs=86400000;
 const limit=100;
 // Screening an entire feed yields many incidental neighbors. Exact local-language terms
@@ -53,18 +55,25 @@ export function studiesFor(watches:StudyWatch[]){
   return watches.flatMap(w=>w.studies??[]).sort((a,b)=>b.created-a.created);
 }
 export function pruneStudies(all:StudyWatch[],now:number){
-  let changed=false;
+  let changed=expirePeriods(all,now);
   const ids=new Set(all.map(w=>w.id));
   for(const w of all){
     if(!w.studies?.length)continue;
     const before=w.studies.length;
-    w.studies=w.studies.filter(s=>s.end>now-7*dayMs&&s.profiles.every(id=>ids.has(id)));
+    w.studies=w.studies.filter(s=>{
+      if(!s.profiles.every(id=>ids.has(id)))return false;
+      if(s.end>now-7*dayMs)return true;
+      freezePeriod(w,s,s.hits,true);
+      return false;
+    });
     if(before!==w.studies.length)changed=true;
     for(const s of w.studies){
       // Re-evaluate provisional matches from earlier versions without discarding any human judgment.
       const current=s.hits.filter(h=>h.reviewedAt||h.relevant!=='candidate'||qualifies(s,h.terms,h.score));
       if(current.length!==s.hits.length){s.hits=current;changed=true;}
       const n=s.hits.length;
+      const expired=s.hits.filter(h=>Date.parse(h.row.at)<=now-7*dayMs);
+      if(expired.length)freezePeriod(w,s,expired,false);
       s.hits=s.hits.filter(h=>Date.parse(h.row.at)>now-7*dayMs);
       if(n!==s.hits.length){s.limited=true;changed=true;}
     }
@@ -93,7 +102,7 @@ function mentions(title:string,term:string){
 }
 export function hitFor(s:Study,w:Pick<Watch,'id'|'criteria'>,r:Screened,vectors:Corpus,now:number):AnalysisHit|undefined{
   const time=Date.parse(r.article.publicationDatetime);
-  if(!s.profiles.includes(w.id)||!acceptable(r)||!articleKey(r)||!(time>=s.start&&time<s.end&&time<=now))return;
+  if(!s.profiles.includes(w.id)||!acceptable(r)||!articleKey(r)||!(time>=s.start&&time<s.end&&time<=now&&time>now-7*dayMs))return;
   const title=r.article.title;
   const terms=[...new Set([s.name,...s.aliases])].filter(t=>mentions(title,t));
   const vector=useTitle(r)?vectors.get(title):undefined;

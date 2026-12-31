@@ -11,8 +11,8 @@ const readOnly=['screen','quality','library.list','library.read','brief.open','b
 const editing=['create','criteria','auto','run','decision','brief.save','brief.summarize','brief.attach',
   'brief.detach','brief.create','brief.rebuild','risk.review','risk.saveFilter','risk.removeFilter',
   'analysis.create','analysis.decide','analysis.scan'];
-const management=['remove','brief.settings','brief.approve','brief.revise','brief.publish','brief.withdraw',
-  'brief.queue','brief.cancel','brief.correction','analysis.remove'];
+const management=['library.post','library.unpost','remove','brief.settings','brief.approve','brief.revise','brief.publish','brief.withdraw',
+  'brief.queue','brief.cancel','brief.correction','analysis.remove','analysis.track','analysis.forget'];
 export function pressOperation(q:Record<string,unknown>){
   const action=q.action;
   if(typeof action!=='string'||!action||action.includes('.'))return 'invalid';

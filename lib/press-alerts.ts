@@ -1,3 +1,4 @@
+import { canonicalArticleUrl } from './foreign-stories';
 import { lastChoice, type Screened, type Watch } from './press-match';
 
 export const alertLabels = {
@@ -26,11 +27,17 @@ export function groupAlerts(rows: Screened[]): AlertGroups {
   return groups;
 }
 
+// Apply the same identity rules as screening without modifying the original link.
+export function alertKey(row:Screened) {
+  return canonicalArticleUrl(row.article.url).split('#')[0] || row.article.url;
+}
+
 export type AlertState = {
   id: string;
   at: number;
   known: Set<string>;
   fresh: Set<string>;
+  pending: Map<string, number>;
 };
 
 // The first successful snapshot is a baseline. Decisions can change the panel immediately
@@ -45,15 +52,47 @@ export function refreshAlerts(
   if (!Number.isFinite(at) || watch.running || watch.error || (prior && at < prior.at)) {
     return {state:prior, added:0};
   }
-  const current = new Set(alertLevels.flatMap(level=>groups[level].map(row=>row.article.url)));
+  const current = new Map<string, Screened>();
+  for (const level of alertLevels) {
+    for (const row of groups[level]) {
+      const key = alertKey(row);
+      if (!current.has(key)) current.set(key,row);
+    }
+  }
   const known = new Set(prior?.known);
+  const pending = new Map<string,number>();
   const fresh = new Set<string>();
   const advanced = prior && at > prior.at;
-  for (const url of current) {
-    if (advanced ? !known.has(url) : prior?.fresh.has(url)) fresh.add(url);
-    known.add(url);
+  for (const [key,row] of current) {
+    const since = prior?.pending.get(key);
+    if (since !== undefined) pending.set(key,since);
+    if (advanced && !known.has(key)) {
+      fresh.add(row.article.url);
+      pending.set(key,at);
+    } else if (!advanced && prior?.fresh.has(row.article.url)) fresh.add(row.article.url);
+    known.delete(key);
+    known.add(key);
   }
-  return {state:{id:watch.id,at,known,fresh}, added:advanced ? fresh.size : 0};
+  // Keep the currently visible keys plus a bounded history in this tab only.
+  while (known.size > Math.max(2000,current.size)) known.delete(known.values().next().value!);
+  return {state:{id:watch.id,at,known,fresh,pending}, added:advanced ? fresh.size : 0};
+}
+
+export function acknowledgeAlert(state:AlertState, row:Screened):AlertState {
+  const pending = new Map(state.pending);
+  pending.delete(alertKey(row));
+  return {...state,pending};
+}
+
+export function pendingAlerts(groups:AlertGroups,state:AlertState|null) {
+  const pending = new Map(state?.pending);
+  const rows: Screened[]=[];
+  for (const level of alertLevels) {
+    for (const row of groups[level]) {
+      if (pending.delete(alertKey(row))) rows.push(row);
+    }
+  }
+  return rows;
 }
 
 // Only this aggregate is shown outside the signed-in page.

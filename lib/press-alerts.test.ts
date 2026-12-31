@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { groupAlerts, notificationText, refreshAlerts } from './press-alerts';
+import { acknowledgeAlert, groupAlerts, notificationText, pendingAlerts, refreshAlerts } from './press-alerts';
 import { scoreRows, type Choice, type Scan, type Screened } from './press-match';
 
 const criteria = {name:'비공개 기관명',keywords:['군포시'],topics:[],alerts:['대피'],exclusions:[]};
@@ -66,4 +66,40 @@ test('notice payload has no identifying fields, article data or profile name',()
   assert.deepEqual(Object.keys(payload),['title','body']);
   assert.match(payload.body,/2건/);
   assert.doesNotMatch(JSON.stringify(payload),/비공개|군포시|대피|예시신문|https?:/);
+});
+
+test('unread notices carry over to later scans, with in-tab acknowledgements independent of review',()=>{
+  const before=refreshAlerts(null,{id:'a',scan:scan(initial)},groupAlerts([risk('baseline')]));
+  const row=risk('critical','priority');
+  const more=risk('watch');
+  const groups=groupAlerts([more,row]);
+  const next=refreshAlerts(before.state,{id:'a',scan:scan(later)},groups);
+  assert.equal(next.added,2);
+  const poll=refreshAlerts(next.state,{id:'a',scan:scan('2026-12-31T01:30:00Z')},groups);
+  assert.equal(poll.added,0);
+  assert.equal(poll.state!.fresh.size,0);
+  assert.deepEqual(pendingAlerts(groups,poll.state),[row,more]);
+  assert.equal(poll.state!.pending.get(row.article.url),Date.parse(later));
+  const read=acknowledgeAlert(poll.state!,row);
+  assert.deepEqual(pendingAlerts(groups,read),[more]);
+  assert.equal(poll.state!.pending.size,2);
+  assert.equal(row.decisions.length,1);
+  assert.equal(row.decisions[0].choice,'priority');
+  const resolved=refreshAlerts(read,{id:'a',scan:scan('2026-12-31T01:45:00Z')},groupAlerts([row,risk('watch','exclude')]));
+  assert.equal(resolved.added,0);
+  assert.equal(resolved.state!.pending.size,0);
+  assert.equal(refreshAlerts(next.state,{id:'b',scan:scan(later)},groups).state!.pending.size,0);
+});
+
+test('URL tracking variants and duplicates trigger one notification in the highest applicable category',()=>{
+  const initialState=refreshAlerts(null,{id:'a',scan:scan(initial)},groupAlerts([]));
+  const priority=risk('one?id=7&utm_source=agency#top','priority');
+  const groups=groupAlerts([risk('one?id=7'),priority]);
+  const first=refreshAlerts(initialState.state,{id:'a',scan:scan(later)},groups);
+  assert.equal(first.added,1);
+  assert.deepEqual(pendingAlerts(groups,first.state),[priority]);
+  const changed=groupAlerts([risk('one?fbclid=1&id=7')]);
+  const repeat=refreshAlerts(acknowledgeAlert(first.state!,priority),{id:'a',scan:scan('2026-12-31T01:30:00Z')},changed);
+  assert.equal(repeat.added,0);
+  assert.equal(repeat.state!.pending.size,0);
 });

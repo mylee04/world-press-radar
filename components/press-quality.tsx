@@ -6,6 +6,7 @@ import { useCustomerAccess } from './customer-access-provider';
 import { PressEvaluation } from './press-evaluation';
 import { PressClipping } from './press-clipping';
 import { PressBroadcast } from './press-broadcast';
+import { AgencyAcceptance } from './agency-acceptance';
 import { kst } from '@/lib/foreign-monitor';
 import { csvCell } from '@/lib/press-match';
 import { csvTemplate, parseReference, parseObserved, parseReceipts, referenceMaxBytes } from '@/lib/press-reference';
@@ -293,6 +294,7 @@ export function PressQuality(){
     <WorkTitle section="업무 도구">기사 선별과 납품 검증</WorkTitle>
     <PressClipping/>
     <PressBroadcast/>
+    {isReady&&<AgencyAcceptance key={'trial-'+hasToken} download={download}/>}
     {isReady&&<ComparisonForm signedIn={hasToken} key={String(hasToken)}/>}
     <details className="pq-examples">
       <summary>국내 기사 선별 시험 기록</summary>

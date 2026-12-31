@@ -23,7 +23,7 @@ export type Brief = {
   rows:Screened[]; edits:Edit[]; reviewer:string; basis:string;
   status:'draft'|'approved'|'queued'|'sending'|'sent'|'failed';
   suggestions?:Record<number,Suggestion>; overview?:string;
-  plates?:Plates; publishedAt?:number;
+  plates?:Plates; publishedAt?:number; staffPost?:{at:number;audience:string};
   approvedAt?:number; target?:Target; dispatchAt?:number;
   original?:{receivedAt:number; approvedAt:number; reviewer:string; target:Target};
   deliveries?:Attempt[]; corrections?:Correction[];
@@ -168,7 +168,7 @@ export function briefCommand(w:BriefWatch,q:Record<string,unknown>,now:number,ta
         if(q.op==='publish'){
           briefEntries(b);
           b.publishedAt=now;
-        }else delete b.publishedAt;
+        }else {delete b.publishedAt;delete b.staffPost;}
         record(b,now,q.op==='publish'?'내부 서가 등록':'내부 서가 등록 해제',b.reviewer);
       }else if((q.op==='save'||q.op==='approve') && b.status==='draft'){
         if(!Array.isArray(q.edits)||q.edits.length!==b.rows.length) throw Error('기사 목록을 다시 확인하세요.');
@@ -197,10 +197,10 @@ export function briefCommand(w:BriefWatch,q:Record<string,unknown>,now:number,ta
         b.original??={receivedAt,approvedAt:b.approvedAt,reviewer:b.reviewer,target:b.target};
         b.corrections=[...(b.corrections??[]),{requestedAt:now,by,reason}];
         b.status='draft'; b.reviewer='';
-        delete b.publishedAt; delete b.approvedAt; delete b.target; delete b.dispatchAt;
+        delete b.staffPost; delete b.publishedAt; delete b.approvedAt; delete b.target; delete b.dispatchAt;
         record(b,now,'수정 요청 접수 · '+b.corrections.length+'차',by);
       }else if(q.op==='revise' && ['approved','queued','failed'].includes(b.status)){
-        b.status='draft'; delete b.publishedAt; delete b.approvedAt; delete b.target; delete b.dispatchAt;
+        b.status='draft'; delete b.staffPost; delete b.publishedAt; delete b.approvedAt; delete b.target; delete b.dispatchAt;
         record(b,now,'승인 해제 및 수정');
       }else if(q.op==='queue' && (b.status==='approved'||b.status==='failed')){
         if(!b.approvedAt || !target || target.id!==q.targetId || q.confirm!==true || (b.target && b.target.id!==target.id))

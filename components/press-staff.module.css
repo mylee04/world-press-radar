@@ -1,0 +1,7 @@
+.staff {border-top:1px solid var(--line);padding-top:12px;overflow-wrap:anywhere}
+.staff summary,.published {color:var(--accent)}
+.staff summary {padding-block:7px}
+.staff label {margin:10px 0 14px}
+.staff button {width:100%}
+.published {font-size:14px;font-weight:600}
+.notice {background:var(--shade);padding:12px 16px;border-left:3px solid var(--accent);margin-bottom:14px!important}

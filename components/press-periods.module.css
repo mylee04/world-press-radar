@@ -1,0 +1,18 @@
+.wrap {border:1px solid var(--line);margin:16px 0;background:white;padding:14px clamp(12px,2vw,22px);font-size:15px;overflow-wrap:anywhere}
+.wrap summary {color:var(--accent);cursor:pointer;font-weight:700}
+.wrap summary span {color:var(--muted);font-weight:500;font-size:14px;margin-left:6px}
+.wrap p,.wrap details {margin-top:10px;color:var(--muted);line-height:1.65}
+.track {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;background:var(--shade);padding:12px;margin-top:12px}
+.filters {display:grid;gap:12px;grid-template-columns:1fr 1.3fr 2fr auto;align-items:end;margin:18px 0}
+.filters label,.filters input,.filters select {min-width:0;width:100%}
+.dates {font-size:14px;color:var(--ink);font-variant-numeric:tabular-nums}
+.wrap dl {display:flex;margin:12px 0;gap:4px}
+.wrap dl div {background:var(--shade);padding:10px 12px;flex:1}
+.wrap dt {font-size:14px}
+.wrap dd {margin:4px 0 0;font-size:20px;font-weight:700;color:var(--accent)}
+.scroll {overflow:auto;max-height:320px}
+.wrap table {width:100%;text-align:right;border-collapse:collapse;white-space:nowrap}
+.wrap th,.wrap td {padding:7px;border-bottom:1px solid var(--line);font-weight:500}
+.wrap thead th {background:var(--shade);position:sticky;top:0}
+@media(max-width:820px){.filters{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.filters{grid-template-columns:minmax(0,1fr)}.wrap dl div{padding:10px 5px}.wrap dt{font-size:13px}.wrap dd{font-size:17px}.wrap summary span{display:block;margin:4px 0 0}}

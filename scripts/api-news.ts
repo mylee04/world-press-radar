@@ -1,4 +1,5 @@
 import { parsePressAccess, type PressAccess } from '@/lib/press-access';
+import { parseStaffLibrary, type StaffLibrary } from '@/lib/press-staff';
 import { pressRequest, startMonitoring } from '@/lib/press-service';
 import {
   readNewsArticlesForApi,
@@ -70,6 +71,7 @@ type ApiPolicyRole = 'read' | 'admin';
 
 type ApiAuthPolicy = {
   pressAccess?: PressAccess;
+  staffLibrary?: StaffLibrary;
   requestsPerMinute?: number;
   token: string;
   tokenHash: string;
@@ -228,6 +230,7 @@ function parseTokenPolicies(): ApiAuthPolicy[] {
           tenant: String(((item as { tenant?: unknown }).tenant ?? '').toString().trim()) || null,
           roles,
           requestsPerMinute: requestLimit((item as { requestsPerMinute?: unknown }).requestsPerMinute),
+          staffLibrary: parseStaffLibrary((item as {staffLibrary?:unknown}).staffLibrary),
           pressAccess: parsePressAccess((item as { pressAccess?: unknown }).pressAccess),
           allowedCountries: normalizePolicyFilterValue((item as { allowedCountries?: unknown }).allowedCountries),
           allowedSources: normalizePolicyFilterValue((item as { allowedSources?: unknown }).allowedSources),
@@ -1619,7 +1622,7 @@ const server = createServer(async (req: IncomingMessage, res: ServerResponse) =>
   }
 
   if (path === '/api/press' && (method === 'POST' || method === 'GET') && explicitContext) {
-    const result = await pressRequest(req, explicitContext.policy, url);
+    const result = await pressRequest(req, explicitContext.policy, url, tokenPolicies);
     sendJsonResponse(req, res, jsonResponse(result.body, result.status), rateLimitDecision);
     return;
   }

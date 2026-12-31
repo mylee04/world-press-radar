@@ -7,12 +7,14 @@ import {kst} from '@/lib/foreign-monitor';
 const labels:Record<string,string>={
   create:'프로필 등록',criteria:'선별 기준 수정',auto:'자동 선별 변경',run:'수동 선별 요청',
   remove:'프로필 삭제',decision:'기사 판정',screen:'제목 분석',quality:'성능 대조',
+  'library.post':'직원 서가 게시','library.unpost':'직원 서가 회수',
   'brief.settings':'발행 일정 변경','brief.create':'초안 생성','brief.save':'초안 저장',
   'brief.approve':'보고서 승인','brief.revise':'승인 해제','brief.queue':'전송 예약',
   'brief.cancel':'예약 취소','brief.correction':'수정 요청','brief.publish':'서가 등록',
   'brief.withdraw':'서가 등록 해제','brief.summarize':'요약 요청','brief.rebuild':'후보 다시 모으기',
   'brief.attach':'편집본 연결','brief.detach':'편집본 분리','analysis.create':'분석 등록',
   'analysis.decide':'분석 판정','analysis.remove':'분석 삭제','analysis.scan':'분석 요청',
+  'analysis.track':'정기 집계 시작','analysis.forget':'정기 집계 삭제',
   'risk.review':'위험 검수','risk.saveFilter':'검색 조건 저장','risk.removeFilter':'검색 조건 삭제',
 };
 const roles={viewer:'조회',editor:'편집',manager:'관리'};

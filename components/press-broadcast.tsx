@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { kst } from '@/lib/foreign-monitor';
+import { broadcastExcelMime, broadcastXlsx } from '@/lib/press-broadcast-xlsx';
 import {
   broadcastCsv, localTime, maxSubtitleBytes, parseCode, parseSubtitles, searchSubtitles, timeCode,
   type Cue, type Hit, type Program, type VerifiedStory,
@@ -69,6 +70,7 @@ function Review({session}:{session:Session}){
   const {program,cues,hits}=session;
   const [index,setIndex]=useState(0);
   const [stories,setStories]=useState<VerifiedStory[]>([]);
+  const selected=stories.filter(story=>story.selected).length;
   const [problem,setProblem]=useState('');
   const hit=hits[index];
   const move=(to:number)=>{setIndex(to);setProblem('');};
@@ -87,12 +89,15 @@ function Review({session}:{session:Session}){
       form.reset();
     }catch(e){setProblem((e as Error).message);}
   }
-  function download(){
+  function download(kind:'csv'|'xlsx'){
+    setProblem('');
     try{
-      const csv=broadcastCsv(program,stories,Date.now());
+      const file=kind==='xlsx'
+        ?new Blob([broadcastXlsx(program,stories,Date.now())],{type:broadcastExcelMime})
+        :new Blob([broadcastCsv(program,stories,Date.now())],{type:'text/csv;charset=utf-8'});
       const a=document.createElement('a');
-      a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
-      a.download='방송-검수-수집로그.csv';
+      a.href=URL.createObjectURL(file);
+      a.download=kind==='xlsx'?'선정-방송-목록.xlsx':'방송-검수-수집로그.csv';
       a.click();window.setTimeout(()=>URL.revokeObjectURL(a.href),1000);
     }catch(e){setProblem((e as Error).message);}
   }
@@ -140,7 +145,11 @@ function Review({session}:{session:Session}){
           <button type="button" onClick={()=>{setStories(stories.filter((_,n)=>n!==i));setProblem('');}}>기록 삭제</button>
         </div>)}
       </div>
-      <button type="button" onClick={download} disabled={!stories.length}>검수 {stories.length}건 수집 로그 CSV 저장</button>
+      <div className="fm-line">
+        <button type="button" onClick={()=>download('csv')} disabled={!stories.length}>검수 {stories.length}건 수집 로그 CSV 저장</button>
+        <button type="button" onClick={()=>download('xlsx')} disabled={!selected}>선정 {selected}건 방송 목록 XLSX 저장</button>
+      </div>
+      <p>엑셀에는 선정한 보도의 기관, 방송사, 프로그램, 기사 코드와 보도·수집 시각만 담습니다. 자막과 영상은 포함하지 않습니다. 기관별 지정 서식은 별도로 확인하세요.</p>
       <p>발행시각은 방송 시작에 보도 시작 시간을 더한 값입니다. CSV에는 기관, 방송사, 기사 코드, 발행·수집 시각, 매체유형과 선정 여부만 담습니다. 전체 수집 실적을 평가할 때는 빠진 보도와 제외 기록도 대조하세요.</p>
     </>}
   </div>;

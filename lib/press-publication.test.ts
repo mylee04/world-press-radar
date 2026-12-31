@@ -68,13 +68,13 @@ test('approved clips stay policy-scoped, out of polling, withdrawn on changes an
     assert.equal(result.status,200);
     assert.ok(JSON.stringify(result.body).includes(clip.image));
     assert.doesNotMatch(JSON.stringify(result.body),/내부 검수자|내부 계약명/);
-    assert.deepEqual((await ask(list,'other')).body,{books:[]});
+    assert.deepEqual((await ask(list,'other')).body,{access:'manager',staffMode:undefined,books:[]});
     assert.equal((await ask(book,'other')).status,400);
     await change({op:'withdraw',confirm:true});
     assert.equal((await ask(book)).status,400);
     await change({op:'publish',confirm:true});
     await change({op:'revise'});
-    assert.deepEqual((await ask(list)).body,{books:[]});
+    assert.deepEqual((await ask(list)).body,{access:'manager',staffMode:undefined,books:[]});
     await change({op:'detach'});
     assert.deepEqual(readdirSync(join(folder,key+'.plates')),[]);
     await change({op:'attach',project,storageRights:true});

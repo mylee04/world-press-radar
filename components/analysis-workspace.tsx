@@ -1,5 +1,6 @@
 'use client';
 
+import { PressPeriods } from './press-periods';
 import { WorkTitle } from './work-ui';
 import { useEffect, useRef, useState } from 'react';
 import { useCustomerAccess } from './customer-access-provider';
@@ -81,6 +82,7 @@ function Workspace({demo,initial,showExamples}:{demo:boolean;initial:Kind;showEx
   const profiles=board?.profiles.filter(p=>current?.profiles.includes(p.id))??[];
   const running=!!board?.pending.length||!!board?.profiles.some(p=>p.running);
   const release=kind==='release';
+  const viewer=!demo&&board?.access==='viewer';
   const ongoing=profiles.some(p=>p.auto) && !!current && current.end>(board?.now??0);
   const missingScope=new Set(profiles.map(sourceKind)).size<2;
   async function update(command:Command={op:'open'},silent=false){
@@ -95,6 +97,8 @@ function Workspace({demo,initial,showExamples}:{demo:boolean;initial:Kind;showEx
       if(command.op==='create'){setSelected(value.studies[0]?.id??'');setForm(false);setNotice('분석을 등록했습니다.');}
       if(command.op==='scan')setNotice('선택한 자료 중 조회 가능한 프로필의 선별을 시작했습니다.');
       if(command.op==='decide') setNotice('이번 분석에 판정을 저장했습니다.');
+      if(command.op==='track')setNotice('정기 집계에 포함했습니다. 이후 판정도 반영합니다.');
+      if(command.op==='forget')setNotice('선택한 분석의 정기 집계를 삭제했습니다.');
       if(command.op==='remove'){setSelected('');setNotice('분석을 삭제했습니다.');}
     }catch(e){if(n===sequence.current)setError((e as Error).message);}
     finally{if(n===sequence.current)setBusy(false);}
@@ -134,13 +138,13 @@ function Workspace({demo,initial,showExamples}:{demo:boolean;initial:Kind;showEx
             onClick={()=>{setKind(k);setSelected('');setNotice('');setError('');}}>
             {k==='policy'?'국내외 정책 비교':'보도자료 확산'}</button>)}
         </div>
-        {!demo&&!form&&!!board?.profiles.length&&<button className="fm-primary" onClick={()=>{setForm(true);setNotice('');setError('');}}>
+        {!demo&&!form&&board?.access!=='viewer'&&!!board?.profiles.length&&<button className="fm-primary" onClick={()=>{setForm(true);setNotice('');setError('');}}>
           {release?'보도자료 등록':'정책 주제 등록'}</button>}
       </div>
       {demo&&<p className="an-note">가상 기사와 판정으로 구성한 체험 화면입니다. 수치와 검수 결과는 실제 기관의 성과와 무관합니다.</p>}
       {board&&form&&<NewStudy profiles={board.profiles} kind={kind} create={q=>void update(q)} close={()=>{setForm(false);setError('');}}/>}
       {board&&!form&&!current&&<div className="an-empty"><h2>{release?'보도자료를 등록하면 게재 현황을 비교할 수 있습니다.':'한 정책이 나라별로 어떻게 보도됐는지 확인하세요.'}</h2>
-        <p>{board.profiles.length?'위 등록 버튼에서 주제와 기간, 사용할 선별 프로필을 지정하세요.':'먼저 기관별 기사 선별에서 국내 또는 해외 프로필을 만드세요.'}</p>
+        <p>{viewer?'관리자가 공유한 분석이 없습니다.':board.profiles.length?'위 등록 버튼에서 주제와 기간, 사용할 선별 프로필을 지정하세요.':'먼저 기관별 기사 선별에서 국내 또는 해외 프로필을 만드세요.'}</p>
         <div className="fm-tools"><a href="/monitor/match/">국내 기사 선별</a><a href="/monitor/match/?scope=world">해외 기사 선별</a></div>
       </div>}
       {board&&current&&!form&&<div className="an-card">
@@ -148,12 +152,12 @@ function Workspace({demo,initial,showExamples}:{demo:boolean;initial:Kind;showEx
           <select value={current.id} onChange={e=>{setSelected(e.target.value);setNotice('');setError('');}}>
             {list.map(s=><option key={s.id} value={s.id}>{release?s.agency+' · ':''}{s.name}</option>)}
           </select></label>
-          <label>검수자<input ref={operator} maxLength={50} placeholder="이름 또는 업무 ID" value={reviewer} onChange={e=>setReviewer(e.target.value)}/></label>
+          {viewer?<span>조회 전용 계정</span>:<label>검수자<input ref={operator} maxLength={50} placeholder="이름 또는 업무 ID" value={reviewer} onChange={e=>setReviewer(e.target.value)}/></label>}
         </div>
         <div className="an-meta">
           <b>{kst(current.start)} ~ {kst(current.end)} KST</b>
           <span>{current.end<=board.now?'집계 기간 종료':ongoing?'자동 선별 연동':'수동 선별'}</span>
-          {!demo&&<button onClick={()=>void update({op:'scan',id:current.id})} disabled={running}>지금 조회</button>}
+          {!demo&&board.access!=='viewer'&&<button onClick={()=>void update({op:'scan',id:current.id})} disabled={running}>지금 조회</button>}
         </div>
         <details key={current.id}>
           <summary>분석 조건과 자료 범위 · 프로필 {profiles.length}개</summary>
@@ -164,20 +168,21 @@ function Workspace({demo,initial,showExamples}:{demo:boolean;initial:Kind;showEx
           {current.model&&<p>의미 모델 · {current.model}</p>}
           {profiles.map(p=><p key={p.id}>{sourceKind(p)} · {p.name} · {p.auto?'자동':'수동'} · {current.scans[p.id]?
             '조회 '+kst(current.scans[p.id])+' KST':'보관 목록만 사용'}{p.failed?' · 조회 실패':''}{(p.trimmed||p.partial)?' · 일부 자료':''}</p>)}
-          <p>분석별 최대 100건을 7일간 보관합니다. 기간 종료 7일 후 또는 연결한 프로필 삭제 시 분석이 삭제됩니다.</p>
-          {!demo&&<button onClick={()=>{if(window.confirm('이 분석과 관련성 판정 기록을 삭제할까요?'))void update({op:'remove',id:current.id,revision:current.revision});}}>분석 삭제</button>}
+          <p>분석별 최대 100건을 7일간 보관합니다. 기간 종료 7일 후 분석과 세부 판정이 만료됩니다. 프로필 삭제 시 연결된 정기 집계도 삭제됩니다.</p>
+          {!demo&&board.access==='manager'&&<button onClick={()=>{if(window.confirm('이 분석과 관련성 판정, 연결된 정기 집계를 삭제할까요?'))void update({op:'remove',id:current.id,revision:current.revision});}}>분석 삭제</button>}
         </details>
         {!release&&missingScope&&<p className="an-warning">국내외를 비교하려면 두 범위의 프로필을 모두 선택해 등록하세요.</p>}
         {!demo&&profiles.some(p=>!current.scans[p.id])&&<p className="an-note">일부 프로필은 보관 목록만 반영했습니다. ‘지금 조회’로 새 기사를 확인하세요.</p>}
         {current.fallback&&<p className="an-warning">초기 의미 분석에 실패해 보관 기사에는 일치 표현만 적용했습니다.</p>}
         {(profiles.some(p=>p.failed||p.partial||p.trimmed)||current.limited)&&<p className="an-warning">조회 실패나 보관 한도로 일부 기사가 빠졌을 수 있습니다. 자료 범위를 확인하세요.</p>}
       </div>}
+      {board&&!form&&<PressPeriods key={kind} board={board} kind={kind} current={current} demo={demo} update={q=>void update(q)}/>}
     </fieldset>
     <div role="status" className="an-status">{busy?'처리하고 있습니다.':running?'자료를 조회하고 있습니다.':notice}</div>
     {error&&<p role="alert" className="fm-warn">{error}</p>}
     {current&&!form&&<fieldset disabled={busy} key={current.id}>
-      {release?<ReleaseImpact reports={list} selectedId={current.id} demo={demo} onDecision={decide}/>:
-        <PolicyCoverage hits={current.hits} topic={current.name} demo={demo} onDecision={decide}/>}
+      {release?<ReleaseImpact reports={list} selectedId={current.id} demo={demo} onDecision={viewer?undefined:decide}/>:
+        <PolicyCoverage hits={current.hits} topic={current.name} demo={demo} onDecision={viewer?undefined:decide}/>}
     </fieldset>}
   </div>;
 }
