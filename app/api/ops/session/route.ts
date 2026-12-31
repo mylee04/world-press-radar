@@ -19,15 +19,15 @@ export async function POST(request: NextRequest) {
 
   if (!isOpsConfigured()) {
     loginUrl.searchParams.set('error', 'config');
-    return NextResponse.redirect(loginUrl);
+    return NextResponse.redirect(loginUrl, 303);
   }
 
   if (!isValidOpsPassword(password)) {
     loginUrl.searchParams.set('error', 'invalid');
-    return NextResponse.redirect(loginUrl);
+    return NextResponse.redirect(loginUrl, 303);
   }
 
-  const response = NextResponse.redirect(new URL(redirectTo, request.url));
+  const response = NextResponse.redirect(new URL(redirectTo, request.url), 303);
   response.cookies.set(OPS_SESSION_COOKIE, buildOpsSessionValue(), {
     httpOnly: true,
     sameSite: 'lax',
