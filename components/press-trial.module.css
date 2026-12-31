@@ -1,0 +1,53 @@
+.steps {
+  display: flex;
+  gap: 4px;
+  padding: 0;
+  list-style: none;
+  margin: 0 0 14px;
+  color: #536680;
+  font-size: 15px;
+  font-weight: 600;
+}
+.steps li {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 9px 0;
+  border-bottom: 2px solid var(--line);
+}
+.steps b {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  font-size: 13px;
+  background: #eaf0f6;
+}
+.steps [aria-current] {color: var(--accent-dark); background: #edf5ff; border-color: var(--accent)}
+.steps [aria-current] b {background: var(--accent); color: white}
+.editor, .actions {padding: 22px; border: 1px solid var(--line); background: white; border-radius: 4px}
+.editor {display: grid; gap: 14px}
+.editor > div:first-child {margin: 0}
+.editor article {border-top: 1px solid var(--line); padding-top: 15px}
+.editor h3 {font-size: 18px; margin: 5px 0 10px}
+.editor textarea {font-size: 16px; line-height: 1.6}
+.urgent {color: #ad3d23}
+.preview {padding: 15px; background: var(--shade); line-height: 1.7; overflow-wrap: anywhere}
+.preview strong {color: var(--accent-dark)}
+.preview p, .actions p {margin-top: 7px}
+.clip {width: min(100%, 720px); border: 1px solid var(--line)}
+.actions {margin-bottom: 16px}
+.actions > div:first-child {margin-bottom: 10px}
+@media (max-width: 660px) {
+  .steps {font-size: 13px; gap: 2px}
+  .steps li {gap: 4px}
+  .steps b {width: 18px; height: 18px; font-size: 12px}
+  .editor, .actions {padding: 13px}
+  .editor h3 {font-size: 16px}
+}
+@media (max-width: 370px) {
+  .steps b {display: none}
+}

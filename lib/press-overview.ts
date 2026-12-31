@@ -1,8 +1,9 @@
 import { groupForeignStories } from './foreign-stories';
-import type { Brief } from './press-briefing';
+import type { Edit } from './press-briefing';
+import type { Article } from './foreign-monitor';
 
 // Draw only on the editor's current selection. Never fill a missing sentence from a raw headline.
-export function outline(b:Brief){
+export function outline(b:{rows:{article:Article}[];edits:Edit[]}){
   const items=b.rows.flatMap((r,i)=>{
     const e=b.edits[i];
     return e.include&&e.summary.trim()?[{...r.article,summary:e.summary.trim(),urgent:e.urgent,index:i}]:[];

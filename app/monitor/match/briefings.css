@@ -17,6 +17,9 @@
 .pb article a {line-height:1.7}
 .pb .pb-draft {background:var(--shade); border-left:3px solid var(--accent); padding:12px 14px; line-height:1.7}
 .pb .pb-warn {color:var(--warn); font-size:14px}
+.pb details.pb-warn {max-height:240px;overflow:auto;background:#fff5df;padding:10px 14px}
+.pb details.pb-warn summary {color:#87410a}
+.pb details.pb-warn p {color:#593918;overflow-wrap:anywhere}
 .fm .pb [role=status] {color:var(--accent); margin-top:10px}
 @media(max-width:580px) {
   .pb .pb-picker button,.pb .pb-picker label:last-child,.pb .pb-fields label:not(.fm-check) {flex-basis:100%}

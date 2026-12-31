@@ -1,7 +1,7 @@
 'use client';
 
 import { Icon, Wordmark } from './work-ui';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useCustomerAccess } from './customer-access-provider';
 
@@ -26,9 +26,12 @@ export function WorkHeader(){
   const path=usePathname().replace(/\/?$/,'/');
   const world=useSearchParams().get('scope')==='world';
   const {hasToken}=useCustomerAccess();
+  // The access check can finish before the streamed header hydrates.
+  const [mounted,setMounted]=useState(false);
   const menu=useRef<HTMLDetailsElement>(null);
   const current=(href:string)=>href===(path+((path==='/monitor/'||path==='/monitor/match/')&&world?'?scope=world':''));
   useEffect(()=>{
+    setMounted(true);
     const close=(event:Event)=>{
       if(menu.current&&!menu.current.contains(event.target as Node))menu.current.open=false;
     };
@@ -59,7 +62,7 @@ export function WorkHeader(){
       </nav>
       <div className="work-account">
         <a href="/contact/"><Icon name="contact" size={18}/>도입 문의</a>
-        <a href="/access/"><Icon name="person" size={18}/>{hasToken?'내 계정':'로그인'}</a>
+        <a href="/access/"><Icon name="person" size={18}/>{mounted&&hasToken?'내 계정':'로그인'}</a>
       </div>
     </div>
   </header>;

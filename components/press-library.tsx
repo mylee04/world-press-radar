@@ -122,7 +122,9 @@ export function PressLibrary(){
       <p className="pl-empty"><a href="/access/">로그인 후 서가 열기</a></p>}
     {!hasToken&&<div className="pl-empty">
       <div className="fm-line">
-        <div><b>조간 전자책 체험</b><p className="fm-dim">가상 도시의 보도 요약 2건과 신문 지면 1건입니다.</p></div>
+        <div><b>조간 전자책 체험</b><p className="fm-dim">가상 도시의 보도 요약 2건과 신문 지면 1건입니다.</p>
+          <a href="/monitor/match/?demo=1">기사를 직접 골라 전자책 만들기</a>
+        </div>
         {example?<EbookActions report={sampleReport} clips={[example]} autoOpen onDismiss={()=>setExample(undefined)}/>:
           <button className="fm-primary" disabled={!isReady} onClick={()=>setExample(sampleClip())}>예시 전자책 열기</button>}
       </div>

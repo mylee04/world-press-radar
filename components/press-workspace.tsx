@@ -27,10 +27,11 @@ import {
 } from '@/lib/press-match';
 import { useCustomerAccess } from './customer-access-provider';
 import { ForeignDesk } from './foreign-desk';
+import { PressTrial, TrialSteps } from './press-trial';
 
 type Portal = {access?:'manager'|'editor'|'viewer';trends?:ReturnType<typeof trendView>[];rss:boolean; list:{id:string;name:string;auto:boolean}[];watch:Watch|null};
 type Form = Record<keyof Criteria,string>;
-type Draft = {batch:Batch; title:string; edition:Edition; day:string};
+type Draft = {batch:Batch; title:string; edition:Edition; day:string; reviewer?:string};
 type Command = Record<string,unknown>;
 const presets=[agencyCriteria.gunpo,agencyCriteria.chungnam,...domesticPresets.slice(1)];
 const labels = {keywords:'기관명·검색어',context:'지역·정책 단서',topics:'관심 주제',releasePhrases:'보도자료 핵심 문구',anchors:'기관·사업명 단서',ambiguous:'동명이인·약어 등 모호한 표현',exclusions:'제외 표현',alerts:'주의 표현'};
@@ -99,16 +100,17 @@ function DeskLink({domestic}:{domestic:boolean}) {
   </a>;
 }
 
-function Results({watch,local,busy,decide,openDesk,demo=false,pendingBrief,trends,access,paused}:{
+function Results({watch,local,busy,decide,openDesk,demo=false,guided=false,pendingBrief,trends,access,paused}:{
+  guided?:boolean;
   access?:Portal['access']; paused?:boolean;
   trends?:Portal['trends'];
   pendingBrief?:{current:boolean};
-  watch:Watch;local:boolean;busy:boolean;decide:(command:Command)=>void;demo?:boolean;openDesk:(rows:Screened[],edition:Edition,day:string)=>void;
+  watch:Watch;local:boolean;busy:boolean;decide:(command:Command)=>void;demo?:boolean;openDesk:(rows:Screened[],edition:Edition,day:string,reviewer?:string)=>void;
 }) {
   const [view,setView]=useState<'review'|'reports'|'insights'>('review');
   const [activeQueues,setQueues]=useState<Queue[]>(['검토 대기']);
   const [multi,setMulti]=useState(false);
-  const [reviewer,setReviewer]=useState('');
+  const [reviewer,setReviewer]=useState(demo?'시연 담당자':'');
   const [limit,setLimit]=useState(12);
   const scan=watch.scan;
   const domestic=isDomesticInput(watch.input);
@@ -150,6 +152,7 @@ function Results({watch,local,busy,decide,openDesk,demo=false,pendingBrief,trend
   const rows=facets.rows.filter(currentPeriod);
   const pending=rows.filter(isPending);
   const chosen=rows.filter(selectedRow);
+  const outside=demo?watch.rows.filter(selectedRow).length-chosen.length:0;
   const alerts=rows.filter(matches['주의']);
   const reviewed=rows.filter(r=>lastChoice(r)!=='reset');
   const reviewedProposals=reviewed.filter(r=>r.match.kind!=='exclude');
@@ -194,7 +197,9 @@ function Results({watch,local,busy,decide,openDesk,demo=false,pendingBrief,trend
       after:reviewing&&(
         <div className="fm-tools">
           <label className="pm-by">검수자<input placeholder={demo?'체험용 이름':'이름 또는 업무 ID'} maxLength={50} value={reviewer} onChange={e=>{setReviewer(e.target.value);setNeedReviewer(false);}}/></label>
-          <button disabled={!chosen.length||busy} className="fm-primary" onClick={()=>openDesk(chosen,edition,day)}>선정 {chosen.length}건 검수실로 <Icon name="forward" size={17}/></button>
+          <button disabled={!chosen.length||busy} className="fm-primary" onClick={()=>openDesk(chosen,edition,day,demo?reviewer:undefined)}>
+            선정 {chosen.length}건 {demo?'보고서 만들기':'검수실로'} <Icon name="forward" size={17}/>
+          </button>
         </div>
       ),
     })}
@@ -202,15 +207,15 @@ function Results({watch,local,busy,decide,openDesk,demo=false,pendingBrief,trend
   return <>
     {watch.running && <p role="status" className="fm-warn">새 기사를 읽고 관심 주제와 비교하고 있습니다. 완료되면 결과가 갱신됩니다.</p>}
     {watch.error && <p role="alert" className="fm-warn">{watch.lastAttempt && date(watch.lastAttempt)+' KST · '}{watch.error}</p>}
-    <div className="pm-view-bar">
+    {!guided&&<div className="pm-view-bar">
       {domestic&&<div className="pm-tasks" role="group" aria-label="국내 기사 업무">
         <button type="button" aria-pressed={reviewing} onClick={()=>setView('review')}><Icon name="review" size={21}/>기사 검토</button>
         <button type="button" aria-pressed={inReports} onClick={()=>setView('reports')}><Icon name="reports" size={21}/>조간·석간 보고서</button>
         <button type="button" aria-pressed={view==='insights'} onClick={()=>setView('insights')}><Icon name="trends" size={21}/>보도 동향</button>
       </div>}
       <DeskLink domestic={domestic}/>
-    </div>
-    {domestic && <PressBriefings visible={inReports} pending={pendingBrief} watch={watch} demo={demo} local={local}
+    </div>}
+    {domestic&&!guided&&<PressBriefings visible={inReports} pending={pendingBrief} watch={watch} demo={demo} local={local}
       loadClips={q=>request(true,watch.id,{...q,op:'plates',action:'brief',id:watch.id})}
       send={q=>request<Board>(true,watch.id,{...q,action:'brief',id:watch.id})}/>}
     {!scan&&!inReports&&!watch.running&&!watch.error&&<p className="pm-empty">아직 수집 기록이 없습니다. 지금 선별을 눌러 기사를 조회하세요.</p>}
@@ -234,7 +239,9 @@ function Results({watch,local,busy,decide,openDesk,demo=false,pendingBrief,trend
         </p>}
         {domestic&&!local&&<PressAlerts key={access} watch={watch} local={local} demo={demo} paused={paused}/>}
       </div>
+      {demo&&reviewing&&<TrialSteps step={1}/>}
       {!inReports&&filterBar}
+      {demo&&reviewing&&outside>0&&<p className="fm-warn" role="status">현재 필터 밖의 선정 기사 {outside}건은 보고서에서 빠집니다. 모두 포함하려면 필터를 초기화하세요.</p>}
       {!domestic && alerts.length>0 && <div className="pm-alert-strip" role="status">
         <strong>주의 {alerts.length}건</strong> <span>주의 표현이 있거나 담당자가 긴급으로 지정한 보도가 있습니다.</span>
         <button onClick={()=>{setQueues(['주의']);setLimit(12);}}>주의 기사 보기</button>
@@ -254,7 +261,8 @@ function Results({watch,local,busy,decide,openDesk,demo=false,pendingBrief,trend
             <label className="fm-check pm-multiple"><input type="checkbox" checked={multi}
               onChange={e=>{setMulti(e.target.checked);setQueues([activeQueues[0]]);setLimit(12);}}/>상태 복수 선택</label>
           </div>
-          {demo&&<p className="fm-dim"><Icon name="info" size={17}/>가상 기사입니다. 검수자 이름을 입력하고 기사를 선정해 보세요.</p>}
+          {demo&&<p className="fm-dim" role="status"><Icon name="info" size={17}/>{chosen.length?
+            '선정한 '+chosen.length+'건으로 보고서를 만들어 보세요.':'관련 또는 긴급을 눌러 가상 기사를 골라 보세요.'}</p>}
           {!demo&&local&&<p className="fm-dim"><Icon name="info" size={17}/>파일 판정은 이 탭에서만 유지됩니다. 필요한 기록은 사본으로 저장하세요.</p>}
         </div>
         {needReviewer&&<p role="alert" className="fm-warn">판정을 남기려면 검수자 이름 또는 업무 ID를 입력하세요.</p>}
@@ -344,7 +352,7 @@ function Results({watch,local,busy,decide,openDesk,demo=false,pendingBrief,trend
   </>;
 }
 
-function Panel({open,domestic,demo=false}:{open:(draft:Draft)=>void;domestic:boolean;demo?:boolean}) {
+function Panel({open,domestic,demo=false,guided=false}:{open:(draft:Draft)=>void;domestic:boolean;demo?:boolean;guided?:boolean}) {
   const sample=domestic?presets[0]:overseas;
   const feed=domestic?'kr':'rss';
   const visibleLabels=(Object.keys(labels) as (keyof typeof labels)[]).filter(k=>domestic||k!=='context');
@@ -435,11 +443,11 @@ function Panel({open,domestic,demo=false}:{open:(draft:Draft)=>void;domestic:boo
     const decision={at:new Date().toISOString(),choice:command.choice as Choice,reviewer:String(command.reviewer),reason:String(command.reason)};
     setLocal({...local,rows:local.rows.map(r=>r.article.url===command.url?{...r,decisions:[...r.decisions,decision]}:r)});
   }
-  function openDesk(selected:Screened[],edition:Edition,day:string){
+  function openDesk(selected:Screened[],edition:Edition,day:string,reviewer?:string){
     if(!watch) return;
     const batch=readBatch([{demo,items:selected.map(r=>r.article),partial:local?partial:!!(watch.trimmed||watch.scan?.partial||watch.error)}]);
     batch.entries.forEach((entry,i)=>{entry.review.urgent=lastChoice(selected[i])==='priority';});
-    open({batch,title:watch.criteria.name,edition,day});
+    open({batch,title:watch.criteria.name,edition,day,reviewer});
   }
   function start(c:Criteria,current?:Watch) {
     if(!mayChange())return;
@@ -453,7 +461,7 @@ function Panel({open,domestic,demo=false}:{open:(draft:Draft)=>void;domestic:boo
     window.addEventListener('beforeunload',beforeUnload);
     return ()=>window.removeEventListener('beforeunload',beforeUnload);
   },[local]);
-  if(demo&&local) return <Results watch={local} local demo busy={false} decide={decide} openDesk={openDesk}/>;
+  if(demo&&local) return <Results watch={local} local demo guided={guided} busy={false} decide={decide} openDesk={openDesk}/>;
   return <>
     {error && <div role="alert" className="fm-warn">{error} <button onClick={()=>{
       if(!editing||window.confirm('저장된 기준이 변경된 경우 작성 중인 내용을 버리고 최신 기준을 불러올까요?'))void reload(portal?.watch?.id);
@@ -548,21 +556,34 @@ function Panel({open,domestic,demo=false}:{open:(draft:Draft)=>void;domestic:boo
   </>;
 }
 
-export function PressWorkspace({domestic}:{domestic:boolean}) {
+export function PressWorkspace({domestic,trial=false}:{domestic:boolean;trial?:boolean}) {
   const {isReady,hasToken}=useCustomerAccess();
   const [draft,setDraft]=useState<Draft>();
+  const [session,setSession]=useState(0);
+  const notes=useRef(new Map<string,string>());
+  const guest=trial||!hasToken;
+  function open(d:Draft){setDraft(d);window.scrollTo(0,0);}
+  function back(){setDraft(undefined);window.scrollTo(0,0);}
+  function reset(){
+    notes.current.clear();
+    setSession(n=>n+1);
+    back();
+  }
   useEffect(()=>{if(isReady&&!hasToken&&draft&&!draft.batch.demo)setDraft(undefined);},[hasToken,isReady,draft]);
   return <div lang="ko">
-    <div className={isReady&&!hasToken&&!domestic?undefined:"fm pm"} hidden={!!draft}>
-      {(domestic||hasToken)&&<WorkTitle section={domestic?'국내 기사':'해외 기사'}>{domestic?'국내 기사 선별':'해외 기사 선별'} {isReady&&!hasToken&&<small>{domestic?'군포시 · 가상 예시':'가상 예시'}</small>}</WorkTitle>}
-      {!isReady?<p role="status">권한을 확인하고 있습니다.</p>:hasToken?
-        <Panel key="auth" domestic={domestic} open={d=>{setDraft(d);window.scrollTo(0,0);}}/>:
-        domestic?<Panel key="guest" domestic demo open={d=>{setDraft(d);window.scrollTo(0,0);}}/>:
+    <div className={isReady&&guest&&!domestic?undefined:"fm pm"} hidden={!!draft}>
+      {(domestic||!guest)&&<WorkTitle section={domestic?'국내 기사':'해외 기사'}>{trial?'보고서 체험':domestic?'국내 기사 선별':'해외 기사 선별'} {(isReady||trial)&&guest&&<small>군포시 · 가상 예시</small>}</WorkTitle>}
+      {!isReady&&!trial?<p role="status">권한을 확인하고 있습니다.</p>:!guest?
+        <Panel key="auth" domestic={domestic} open={open}/>:
+        domestic?<Panel key={'guest'+session} domestic demo guided={trial} open={open}/>:
         <ForeignDesk domestic={false} mode="guest"/>}
     </div>
-    {draft&&(draft.batch.demo||hasToken)&&<>
+    {draft?.batch.demo&&draft.reviewer!==undefined&&domestic?
+      <PressTrial {...draft} reviewer={draft.reviewer} notes={notes.current} back={back} reset={reset}
+        detailed={batch=>open({...draft,batch,reviewer:undefined})}/>:
+    draft&&(draft.batch.demo||!guest)&&<>
       <div className="fm"><button onClick={()=>{
-        if(window.confirm('검수실의 수정 내용은 사본으로 저장해야 유지됩니다. 선별 목록으로 돌아갈까요?')){setDraft(undefined);window.scrollTo(0,0);}
+        if(window.confirm('검수실의 수정 내용은 사본으로 저장해야 유지됩니다. 선별 목록으로 돌아갈까요?'))back();
       }}>← 선별 목록으로</button></div>
       <ForeignDesk mode="offline" domestic={domestic} initialEdition={draft.edition} initialIssueDate={draft.day} initialBatch={draft.batch} initialTitle={draft.title}/>
     </>}

@@ -11,10 +11,12 @@ import './learning.css';
 
 export const metadata = {title:'기관별 기사 선별 | World Press Radar'};
 
-export default async function MatchPage({searchParams}:{searchParams:Promise<{scope?:string}>}) {
-  const domestic=(await searchParams).scope!=='world';
+export default async function MatchPage({searchParams}:{searchParams:Promise<{scope?:string;demo?:string}>}) {
+  const {scope,demo}=await searchParams;
+  const domestic=scope!=='world';
+  const trial=domestic&&demo==='1';
   return <>
-    <ArticleStorageNotice />
-    <PressWorkspace key={String(domestic)} domestic={domestic} />
+    {!trial&&<ArticleStorageNotice />}
+    <PressWorkspace key={trial?'trial':String(domestic)} domestic={domestic} trial={trial} />
   </>;
 }

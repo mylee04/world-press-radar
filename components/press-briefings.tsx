@@ -11,6 +11,7 @@ import { pressInsights } from '@/lib/press-insights';
 import { PressReadiness } from './press-readiness';
 import { PressSummary } from './press-summary';
 import { outline } from '@/lib/press-overview';
+import { selectionNotes } from '@/lib/press-review';
 import demoSuggestions from '@/data/domestic-summary-preview.json';
 import { PlateEditor } from './press-plates';
 import type { ClipPage } from '@/lib/press-ebook';
@@ -21,6 +22,16 @@ type Command=Record<string,unknown>;
 type Props={visible:boolean;pending?:{current:boolean};watch:Watch;demo:boolean;local:boolean;loadClips:(q:Command)=>Promise<{clips:ClipPage[]}>;send:(q:Command)=>Promise<Board>};
 
 const timestamp=(at:number)=>new Date(at+9*3600000).toISOString().slice(0,23).replace('T',' ');
+function SelectionNotes({watch,issue,brief}:{watch:Watch;issue:Issue;brief?:Brief}){
+  const notes=selectionNotes(watch.rows,issue,brief);
+  if(!notes.length)return null;
+  return <details className="pb-warn">
+    <summary>{issue.day} {issue.edition} · 기사 판정과 집계 시간 확인 {notes.length}건</summary>
+    <p>집계는 {kst(issue.end)} KST 직전까지입니다. {brief&&'이후 판정을 저장된 보고서에 자동으로 반영하지 않습니다.'}</p>
+    {notes.map(({row:{article:a},reason})=><p key={a.url}><b>{reason}</b> · {a.source} · {kst(Date.parse(a.publicationDatetime))} · {a.title}</p>)}
+  </details>;
+}
+
 function DeliveryEvidence({b}:{b:Brief}){
   const first=firstReceipt(b);
   const pending=b.corrections?.at(-1);
@@ -292,6 +303,7 @@ export function PressBriefings({visible,watch,demo,local,send,pending,loadClips}
         </div>
         <p className="fm-dim">{invalid || (issue && (existing?'저장된 회차가 있습니다.':
           kst(issue.start)+'부터 '+kst(issue.end)+' 전까지 · 전체 권역 후보 '+issueRows(watch,issue).length+'건'+(issue.end>now?' · 집계 후 생성 가능':'')))}</p>
+        {visible&&issue&&!existing&&<SelectionNotes watch={watch} issue={issue}/>}
         {dirty&&<p className="pb-warn">저장하지 않은 변경 사항이 있습니다. {updated?'회차를 바꾸기 전에 초안을 저장하세요.':'먼저 일정을 적용하세요.'}</p>}
         {b&&<fieldset className="pb-issue" disabled={rescheduling}>
           <div className="fm-line pb-top">
@@ -300,6 +312,7 @@ export function PressBriefings({visible,watch,demo,local,send,pending,loadClips}
           </div>
           {content&&<>
             <p className="fm-dim">{kst(b.issue.start)}부터 {kst(b.issue.end)} 전까지 · 마감 {kst(b.issue.due)} KST</p>
+            {visible&&<SelectionNotes watch={watch} issue={b.issue} brief={b}/>}
             <DeliveryEvidence b={b}/>
             {waiting&&<p role="status" className={plateError?'pb-warn':'fm-dim'}>{plateError||'편집본을 불러오는 중입니다.'}</p>}
             {b.partial&&<p className="pb-warn">일부 자료입니다. 수집 누락, 최근 조회 시각과 보관 한도를 확인하세요.</p>}
