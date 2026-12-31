@@ -30,32 +30,30 @@
 .pm .pm-tasks button[aria-pressed=true] {z-index:1;background:var(--accent);color:white;font-weight:700;border-color:var(--accent)}
 .pm .pm-desk-link {font-size:16px;color:var(--accent);gap:7px;text-decoration:none;font-weight:650;min-height:44px;padding:6px 10px;margin-left:auto}
 .pm .pm-desk-link:hover {text-decoration:underline}
-.pm-review-head,.pm-filters,.pm-list-bar,.pm .pm-by,.pm-review-head .fm-primary,.pm-filter summary,.pm-list-bar .fm-dim,.pm-queues {display:flex;align-items:center}
+.pm-review-head,.pm-status-bar,.pm-list-bar,.pm .pm-by,.pm-review-head .fm-primary,.pm-filter summary,.pm-list-bar .fm-dim,.pm-queues {display:flex;align-items:center}
 .pm-review-head {justify-content:space-between;background:var(--shade);padding:17px 22px;gap:12px;flex-wrap:wrap;border:1px solid #e0e6ef;border-radius:4px}
-.pm-filters {gap:10px;flex-wrap:wrap}
-.pm .pm-filters>select {width:auto;min-width:145px;cursor:pointer}
-.pm .pm-filter summary {gap:9px;min-height:42px;font-weight:500;font-size:15px;background:white;border:1px solid #a9b7c9;border-radius:4px;padding:8px 12px;color:var(--ink);min-width:164px}
+.pm .pm-filter summary {gap:9px;min-height:42px;font-weight:500;font-size:15px;background:white;border:1px solid #a9b7c9;border-radius:4px;padding:8px 12px;color:var(--ink);min-width:134px}
 .pm-filter summary::-webkit-details-marker,.pm-explain summary::-webkit-details-marker {display:none}
 .pm-filter summary svg,.pm-list-bar svg,.pm-act svg {flex-shrink:0}
 .pm-filter summary svg:last-child {margin-left:auto}
 .pm .pm-filter[open] summary {border-color:var(--accent);color:var(--accent);margin:0}
 .pm-filter[open] summary svg:last-child,.pm-explain[open] summary svg {transform:rotate(180deg)}
-.pm .pm-filter[open],.pm .pm-filters:has(.pm-filter[open]) {width:100%}
-.pm>.pm-filter {width:fit-content;margin-bottom:16px}
-.pm .pm-region {gap:12px;margin-bottom:14px}
-.pm .pm-region label {min-width:155px}
+.pm .pm-filter[open] {width:100%}
 .pm-period-options {padding:16px 0 6px}
 .pm .pm-issues {display:grid;grid-template-columns:190px repeat(3,1fr);gap:10px;align-items:end}
 .pm-issues button {display:grid;gap:3px;text-align:left;padding:10px 14px}
 .pm-issues button span {font-size:13px;font-weight:400}
 .pm .pm-by {color:#253852;font-size:16px;font-weight:640;gap:14px}
 .pm .pm-by input {width:175px;font-weight:450}
-.pm-review-head>.fm-tools {gap:10px;margin-left:auto}
+.pm-review-head .af-bar>.fm-tools {gap:10px;margin-left:auto}
 .pm-review-head .fm-primary {gap:8px;justify-content:center}
 .pm .pm-review-head .fm-primary:disabled {opacity:1;color:#465e80;background:#dce5f1;border-color:#cedaea}
 .pm-list-bar {justify-content:space-between;flex-wrap:wrap;margin:21px 0 12px;gap:8px}
 .pm .pm-list-bar .fm-dim {gap:6px;font-size:14px}
 .pm .pm-list-bar .fm-dim svg {color:#547395}
+.pm-status-bar {gap:22px;flex-wrap:wrap}
+.pm .pm-multiple {color:var(--muted);font-size:14px;font-weight:550}
+.pm .pm-multiple:has(:checked) {color:var(--accent)}
 .pm-queues {gap:0;flex-wrap:wrap}
 .pm .pm-queues button {position:relative;color:#445266;min-height:40px;background:white;padding:4px 18px;border:0;border-radius:0;font-size:17px;font-weight:550}
 .pm .pm-queues button:first-child {padding-left:0}
@@ -170,15 +168,13 @@
   .pm .pm-tasks {align-items:stretch}
   .pm .pm-tasks button:nth-child(2) {flex:1.5}
   .pm-review-head {display:grid;gap:10px;padding:12px}
-  .pm-filters {display:grid;grid-template-columns:1fr minmax(98px,38%);gap:8px}
-  .pm-filters .pm-filter[open] {grid-column:1/-1}
-  .pm .pm-filters>select {width:100%;min-width:0}
-  .pm .pm-filters>select:only-child,.pm-filters .pm-filter[open]+select {grid-column:1/-1}
   .pm .pm-filter summary {min-width:0;gap:6px;padding-inline:9px;font-size:15px}
-  .pm .pm-review-head .fm-tools {display:grid;grid-template-columns:1fr auto;gap:8px}
+  .pm .pm-review-head .fm-tools {display:grid;width:100%;grid-template-columns:1fr auto;gap:8px}
   .pm .pm-by {display:grid;grid-template-columns:auto 1fr;gap:8px;font-size:14px}
   .pm .pm-by input {width:100%}
   .pm .pm-review-head .fm-primary {padding-inline:10px;font-size:14px}
+  .pm-status-bar {width:100%;gap:2px}
+  .pm .pm-multiple {min-height:32px}
   .pm .pm-queues {width:100%;justify-content:space-between}
   .pm .pm-queues button {font-size:15px;padding-inline:8px}
   .pm .pm-queues button+button::before {display:none}

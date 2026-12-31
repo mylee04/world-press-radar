@@ -2,7 +2,11 @@
 
 import { Icon, WorkTitle } from './work-ui';
 import { useEffect, useRef, useState } from 'react';
-import { domesticPublishers, publisherFor, regions } from '@/lib/domestic-publishers';
+import { useArticleFilters } from './article-filters';
+import { articleTopic } from '@/lib/press-insights';
+import { countryFilterName, type ArticleField } from '@/lib/article-filters';
+import { inferArticleLanguage } from '@/lib/foreign-language';
+import { domesticPublishers, publisherFor } from '@/lib/domestic-publishers';
 import type { Board } from '@/lib/press-briefing';
 import { PressBriefings } from './press-briefings';
 import { PressLearning } from './press-learning';
@@ -30,7 +34,34 @@ type Command = Record<string,unknown>;
 const presets=[agencyCriteria.gunpo,agencyCriteria.chungnam,...domesticPresets.slice(1)];
 const labels = {keywords:'기관명·검색어',context:'지역·정책 단서',topics:'관심 주제',releasePhrases:'보도자료 핵심 문구',anchors:'기관·사업명 단서',ambiguous:'동명이인·약어 등 모호한 표현',exclusions:'제외 표현',alerts:'주의 표현'};
 const categories = {candidate:'관련 후보',review:'확인 필요',exclude:'제외'};
-const queues = ['검토 대기','검색어 일치','간접 후보','주의','부정 추정','선정','제외','전체'] as const;
+const queues = ['검토 대기','주의','선정','제외','전체'] as const;
+type Queue = typeof queues[number];
+
+const sourceField:ArticleField<Screened> = {
+  id:'source', label:'매체', value:r=>r.article.source || '매체 미확인',
+};
+const detailField:ArticleField<Screened> = {
+  id:'detail', label:'상세 분류',
+  value:({match:m})=>[
+    m.hit ? '검색어 일치' : m.kind !== 'exclude' ? '간접 후보' : '',
+    m.tone==='부정 가능성' ? '부정 추정' : '',
+    m.urgent ? '주의 표현' : '',
+    m.release ? '보도자료 유사' : '',
+  ].filter(Boolean),
+};
+const regionField:ArticleField<Screened> = {
+  id:'region', label:'매체 권역', value:r=>publisherFor(r.article.source)?.region || '미분류',
+  hint:'매체의 취재권역입니다. 전국 매체가 보도한 지역 기사도 보려면 전국을 함께 선택하세요.',
+};
+const topicField:ArticleField<Screened> = {
+  id:'topic', label:'주제', value:r=>articleTopic(r).topic,
+};
+const foreignFields:ArticleField<Screened>[] = [
+  {id:'country',label:'매체 소재국',value:r=>countryFilterName(r.article.sourceCountry)},
+  sourceField,
+  {id:'language',label:'기사 언어',value:r=>inferArticleLanguage(r.article).code, display:key=>languageNames[key] || key},
+  detailField,
+];
 const overseas = {...benchmark.profile,name:'서울시 외신'};
 const date = (at:string)=>kst(Date.parse(at));
 function fields(c:Criteria):Form {
@@ -73,72 +104,73 @@ function Results({watch,local,busy,decide,openDesk,demo=false,pendingBrief,trend
   watch:Watch;local:boolean;busy:boolean;decide:(command:Command)=>void;demo?:boolean;openDesk:(rows:Screened[],edition:Edition,day:string)=>void;
 }) {
   const [view,setView]=useState<'review'|'reports'|'insights'>('review');
-  const [queue,setQueue]=useState<typeof queues[number]>('검토 대기');
+  const [activeQueues,setQueues]=useState<Queue[]>(['검토 대기']);
+  const [multi,setMulti]=useState(false);
   const [reviewer,setReviewer]=useState('');
   const [limit,setLimit]=useState(12);
   const scan=watch.scan;
   const domestic=isDomesticInput(watch.input);
-  const [region,setRegion]=useState('');
-  const outletRegion=(r:Screened)=>publisherFor(r.article.source)?.region||'미분류';
-  const activeRegions=[...regions,'미분류'].filter(place=>watch.rows.some(r=>outletRegion(r)===place));
-  const scoped=domestic&&region?watch.rows.filter(r=>outletRegion(r)===region):watch.rows;
   const [edition,setEdition]=useState<Edition>('전체');
   const [day,setDay]=useState(()=>{
     const times=watch.rows.filter(r=>r.match.kind!=='exclude').map(r=>Date.parse(r.article.publicationDatetime)).filter(Number.isFinite);
     return times.length?kst(Math.max(...times)+6*3600000).slice(0,10):today();
   });
-  const inEdition=(ed:Edition)=>{
-    if(!domestic||ed==='전체')return scoped;
-    const period=editionWindow(ed,day);
-    if(!period)return [];
-    return scoped.filter(r=>{
-      const at=Date.parse(r.article.publicationDatetime);
-      return at>=period.start && at<period.end;
+  function selectQueue(key:Queue) {
+    setQueues(current=>{
+      if (!multi || key==='전체' || current.includes('전체')) return [key];
+      if (!current.includes(key)) return [...current,key];
+      return current.length===1 ? ['전체'] : current.filter(k=>k!==key);
     });
+    setLimit(12);
+  }
+  const matches:Record<Queue,(r:Screened)=>boolean>={
+    '검토 대기': isPending,
+    '주의': r=>isAlert(r)&&!watch.riskSummary?.dismissed.includes(r.article.url),
+    '선정': selectedRow,
+    '제외': r=>!isPending(r)&&!selectedRow(r),
+    '전체': ()=>true,
   };
-  const rows=inEdition(edition);
+  const reviewing=view==='review';
+  const inReports=view==='reports';
+  const inQueue=(r:Screened)=>activeQueues.some(key=>matches[key](r));
+  const within=(ed:Edition)=>{
+    const period=editionWindow(ed,day);
+    return (r:Screened)=>{
+      if (!domestic || ed==='전체') return true;
+      const at=Date.parse(r.article.publicationDatetime);
+      return !!period && at>=period.start && at<period.end;
+    };
+  };
+  const currentPeriod=within(edition);
+  const fields=domestic ? [sourceField,...(demo?[]:[regionField]),topicField,detailField] : foreignFields;
+  const facets=useArticleFilters(watch.rows,fields,watch.rows,
+    r=>currentPeriod(r)&&(reviewing?inQueue(r):isPending(r)||selectedRow(r)));
+  const rows=facets.rows.filter(currentPeriod);
   const pending=rows.filter(isPending);
   const chosen=rows.filter(selectedRow);
-  const alerts=rows.filter(r=>isAlert(r)&&!watch.riskSummary?.dismissed.includes(r.article.url));
+  const alerts=rows.filter(matches['주의']);
   const reviewed=rows.filter(r=>lastChoice(r)!=='reset');
   const reviewedProposals=reviewed.filter(r=>r.match.kind!=='exclude');
   const reviewedExcluded=reviewed.filter(r=>r.match.kind==='exclude');
-  const groups={
-    '검토 대기':pending,'검색어 일치':pending.filter(r=>r.match.hit),
-    '간접 후보':pending.filter(r=>!r.match.hit),'주의':alerts,'부정 추정':rows.filter(r=>(isPending(r)||selectedRow(r))&&r.match.tone==='부정 가능성'),'선정':chosen,
-    '제외':rows.filter(r=>!isPending(r)&&!selectedRow(r)),'전체':rows
-  };
-  const visible=groups[queue].slice().sort((a,b)=>Number(isAlert(b))-Number(isAlert(a)) ||
+  const visible=rows.filter(inQueue).sort((a,b)=>Number(isAlert(b))-Number(isAlert(a)) ||
     Number(!!b.match.hit)-Number(!!a.match.hit) ||
     Number(b.match.kind==='candidate')-Number(a.match.kind==='candidate') ||
     (b.match.release?.similarity??-1)-(a.match.release?.similarity??-1) ||
     (b.match.similarity??-1)-(a.match.similarity??-1));
   const [needReviewer,setNeedReviewer]=useState(false);
-  const reviewing=view==='review';
-  const inReports=view==='reports';
-  const primaryQueues=['검토 대기','주의','선정','제외','전체'] as const;
-  const advanced=queues.filter(k=>!primaryQueues.some(name=>name===k));
   const periodFilter=domestic&&<details className="pm-filter">
     <summary>
       <Icon name="calendar" size={18}/>
-      <span>{edition==='전체'?'전체 기간':day+' '+edition}{!demo?' · '+(region||'전체 권역'):''}</span>
+      <span>{edition==='전체'?'전체 기간':day+' '+edition}</span>
       <Icon name="down" size={16}/>
     </summary>
     <div className="pm-period-options">
-      {!demo && <div className="fm-line pm-region">
-        <label>매체 취재권역
-          <select value={region} onChange={e=>{setRegion(e.target.value);setQueue('검토 대기');setLimit(12);}}>
-            <option value="">모든 권역</option>{activeRegions.map(r=><option key={r} value={r}>{r}</option>)}
-          </select>
-        </label>
-        <span>보관 중인 기사에만 적용합니다. 전국 매체의 지역 보도는 모든 권역에서 확인하세요.</span>
-      </div>}
       <section className="pm-issues" aria-label="발행 시간별 검토 목록">
         <label>수동 검토일 (고정 시간 · KST)<input type="date" value={day} onChange={e=>{setDay(e.target.value);setLimit(12);}}/></label>
         {editions.map(ed=>{
-          const set=inEdition(ed);
+          const set=facets.rows.filter(within(ed));
           return <button key={ed} aria-pressed={ed===edition} disabled={ed!=='전체'&&!editionWindow(ed,day)}
-            onClick={()=>{setEdition(ed);setQueue('검토 대기');setLimit(12);}}>
+            onClick={e=>{setEdition(ed);setLimit(12);e.currentTarget.closest('details')?.removeAttribute('open');}}>
             <b>{ed} · 대기 {set.filter(isPending).length}건</b>
             <span>{ed==='전체'?'보관 중인 모든 날짜':ed==='조간'?'전날 18시부터 당일 08시 전':'당일 08시부터 18시 전'}</span>
           </button>;
@@ -146,6 +178,25 @@ function Results({watch,local,busy,decide,openDesk,demo=false,pendingBrief,trend
       </section>
     </div>
   </details>;
+  const filterBar = <div className="pm-review-head">
+    {facets.controls({
+      before:periodFilter,
+      count:reviewing ? visible.length : pending.length+chosen.length,
+      extraActive:edition!=='전체' || (reviewing && activeQueues.length>1),
+      onChange:()=>setLimit(12),
+      onReset:()=>{
+        setEdition('전체');
+        setQueues(['검토 대기']);
+        setMulti(false);
+      },
+      after:reviewing&&(
+        <div className="fm-tools">
+          <label className="pm-by">검수자<input placeholder={demo?'체험용 이름':'이름 또는 업무 ID'} maxLength={50} value={reviewer} onChange={e=>{setReviewer(e.target.value);setNeedReviewer(false);}}/></label>
+          <button disabled={!chosen.length||busy} className="fm-primary" onClick={()=>openDesk(chosen,edition,day)}>선정 {chosen.length}건 검수실로 <Icon name="forward" size={17}/></button>
+        </div>
+      ),
+    })}
+  </div>;
   return <>
     {watch.running && <p role="status" className="fm-warn">새 기사를 읽고 관심 주제와 비교하고 있습니다. 완료되면 결과가 갱신됩니다.</p>}
     {watch.error && <p role="alert" className="fm-warn">{watch.lastAttempt && date(watch.lastAttempt)+' KST · '}{watch.error}</p>}
@@ -181,35 +232,25 @@ function Results({watch,local,busy,decide,openDesk,demo=false,pendingBrief,trend
         </p>}
         {domestic&&!local&&<PressAlerts watch={watch} local={local} demo={demo}/>}
       </div>
-      {view==='insights'&&periodFilter}
+      {!inReports&&filterBar}
       {!domestic && alerts.length>0 && <div className="pm-alert-strip" role="status">
         <strong>주의 {alerts.length}건</strong> <span>주의 표현이 있거나 담당자가 긴급으로 지정한 보도가 있습니다.</span>
-        <button onClick={()=>{setQueue('주의');setLimit(12);}}>주의 기사 보기</button>
+        <button onClick={()=>{setQueues(['주의']);setLimit(12);}}>주의 기사 보기</button>
       </div>}
       {domestic && view==='insights'&&<>
         <PressTrends watch={watch} trends={local?undefined:trends} demo={demo}/>
         {pending.length+chosen.length>0?<PressInsights rows={rows.filter(r=>isPending(r)||selectedRow(r))} demo={demo}/>:
-          <p className="pm-empty">선택한 기간과 권역에 검토 대기 또는 선정된 기사가 없습니다.</p>}
+          <p className="pm-empty">선택한 조건에 검토 대기 또는 선정된 기사가 없습니다.</p>}
       </>}
       <section className="pm-review" hidden={!reviewing} aria-label="검토 목록">
-        <div className="pm-review-head">
-          <div className="pm-filters">
-            {periodFilter}
-            <select aria-label="상세 분류" value={advanced.includes(queue)?queue:''}
-              onChange={e=>{setQueue((e.target.value||'검토 대기') as typeof queue);setLimit(12);}}>
-              <option value="">상세 분류</option>
-              {advanced.map(k=><option key={k} value={k}>{k} {groups[k].length}건</option>)}
-            </select>
-          </div>
-          <div className="fm-tools">
-            <label className="pm-by">검수자<input placeholder={demo?'체험용 이름':'이름 또는 업무 ID'} maxLength={50} value={reviewer} onChange={e=>{setReviewer(e.target.value);setNeedReviewer(false);}}/></label>
-            <button disabled={!chosen.length||busy} className="fm-primary" onClick={()=>openDesk(chosen,edition,day)}>선정 {chosen.length}건 검수실로 <Icon name="forward" size={17}/></button>
-          </div>
-        </div>
         <div className="pm-list-bar">
-          <div className="pm-queues" role="group" aria-label="기사 분류">
-            {primaryQueues.map(k=><button key={k} aria-pressed={queue===k}
-              onClick={()=>{setQueue(k);setLimit(12);}}>{k} <b>{groups[k].length}</b></button>)}
+          <div className="pm-status-bar">
+            <div className="pm-queues" role="group" aria-label="기사 분류">
+              {queues.map(k=><button key={k} aria-pressed={activeQueues.includes(k)}
+                onClick={()=>selectQueue(k)}>{k} <b>{rows.filter(matches[k]).length}</b></button>)}
+            </div>
+            <label className="fm-check pm-multiple"><input type="checkbox" checked={multi}
+              onChange={e=>{setMulti(e.target.checked);setQueues([activeQueues[0]]);setLimit(12);}}/>상태 복수 선택</label>
           </div>
           {demo&&<p className="fm-dim"><Icon name="info" size={17}/>가상 기사입니다. 검수자 이름을 입력하고 기사를 선정해 보세요.</p>}
           {!demo&&local&&<p className="fm-dim"><Icon name="info" size={17}/>파일 판정은 이 탭에서만 유지됩니다. 필요한 기록은 사본으로 저장하세요.</p>}
@@ -220,7 +261,10 @@ function Results({watch,local,busy,decide,openDesk,demo=false,pendingBrief,trend
           <span>추천 검수 {reviewedProposals.length}건 중 선정 {reviewedProposals.filter(selectedRow).length}건</span>
           <span>자동 제외 검수 {reviewedExcluded.length}건 중 복원 {reviewedExcluded.filter(selectedRow).length}건</span>
         </div>}
-        {!visible.length && <p className="pm-empty">이 분류에 해당하는 기사가 없습니다.</p>}
+        {!visible.length && <div className="pm-empty">
+          {rows.length ? <>현재 상태에 해당하는 기사가 없습니다. <button onClick={()=>selectQueue('전체')}>전체 {rows.length}건 보기</button></> :
+            '선택한 조건에 맞는 기사가 없습니다. 기간이나 필터를 조정하세요.'}
+        </div>}
         {!!visible.length&&<div className="pm-columns" aria-hidden="true">
           <span>선별 결과</span><span>기사 제목</span><span>매체명</span><span>보도 일시 (KST)</span><span>기사 판정</span><span>상세</span>
         </div>}

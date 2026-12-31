@@ -1,8 +1,11 @@
 'use client';
 
 import { WorkTitle } from './work-ui';
+import { useArticleFilters } from './article-filters';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { sampleBatch } from '@/lib/foreign-demo';
+import { publisherFor } from '@/lib/domestic-publishers';
+import { countryFilterName } from '@/lib/article-filters';
 import {
   approved, csvReport, isKorea, knownCountry, koreaTerms, kst, languageNames, normalize, readBatch, readSettings,
   selectEntries, seoulTerms, storyGroups, terms, today, workCopy,
@@ -17,6 +20,20 @@ import { ForeignEditor } from './foreign-editor';
 import { ForeignReport } from './foreign-report';
 
 const cleanFilters: Filters = { keywords: '', from: '', to: '', foreignOnly: true, publisher: '', lang: '' };
+const countryFacet = {
+  id:'country', label:'매체 소재국',
+  value:({review}:Entry) => countryFilterName(review.publisher),
+};
+const regionFacet = {
+  id:'region', label:'매체 권역',
+  value:({article}:Entry) => publisherFor(article.source)?.region || '미분류',
+};
+const sharedFacets = [
+  {id:'source', label:'매체', value:({article}:Entry) => article.source || '매체 미확인'},
+  {id:'language', label:'기사 언어', value:({review}:Entry) => review.lang, display:(lang:string) => languageNames[lang] || lang},
+];
+const domesticFacets = [regionFacet, ...sharedFacets];
+const overseasFacets = [countryFacet, ...sharedFacets];
 const urgentTerms = '비판, 논란, criticism, backlash, investigation, safety concerns, 批判, 批评, 批評, polémique, controversia';
 const pageSize = 20;
 type Stage = '전체' | '주의' | '대기' | '완료';
@@ -48,7 +65,6 @@ export function ForeignDesk({mode,domestic=false,initialBatch,initialTitle,initi
   const [batch, setBatch] = useState<Batch>(() => initialBatch ?? (connected ? readBatch([]) : demoBatch()));
   const [edition, setEdition] = useState<Edition>(domestic ? initialEdition || '전체' : '전체');
   const [issueDate, setIssueDate] = useState(() => initialIssueDate || latestIssue(batch.entries));
-  const [outlet, setOutlet] = useState('');
   const [includeUnknown, setIncludeUnknown] = useState(false);
   const windowKst = editionWindow(edition, issueDate);
   const [view, setView] = useState<'api' | 'file' | 'example'>(initialBatch ? 'file' : connected ? 'api' : 'example');
@@ -92,12 +108,12 @@ export function ForeignDesk({mode,domestic=false,initialBatch,initialTitle,initi
     resetSelection();
   }
   function clearDomesticFilters(next: Batch) {
-    setEdition('전체'); setIssueDate(latestIssue(next.entries)); setOutlet(''); setIncludeUnknown(false);
+    setEdition('전체'); setIssueDate(latestIssue(next.entries)); setIncludeUnknown(false);
   }
   function replace(next: Batch, origin: typeof view) {
     setBatch(next); setView(origin); setDirty(false); setSearch(null);
     setNote(''); setFilters(defaults); setStage('전체');
-    setOutlet(''); setIncludeUnknown(false);
+    facets.clear(); setIncludeUnknown(false);
     if (origin !== 'api') {
       setTitle(defaultTitle); setAlerts(defaultAlerts);
       if (domestic) clearDomesticFilters(next);
@@ -169,19 +185,22 @@ export function ForeignDesk({mode,domestic=false,initialBatch,initialTitle,initi
   }
 
   const entries = batch.entries;
-  const publishers = [...new Set(entries.map(e => e.review.publisher.trim() || '미확인'))].sort();
-  const languages = [...new Set(entries.map(e => e.review.lang))].sort();
   const outlets = new Map<string, number>();
   const unknownPublishers = entries.filter(e=>!knownCountry(e.review.publisher)).length;
-  const selected = useMemo(() => domestic
-    ? selectDomestic(entries, filters, edition, issueDate, outlet, includeUnknown)
-    : selectEntries(entries, filters), [entries, filters, domestic, edition, issueDate, outlet, includeUnknown]);
+  const available = useMemo(() => entries.filter(({review}) => domestic
+    ? isKorea(review.publisher) || (includeUnknown && !knownCountry(review.publisher))
+    : !filters.foreignOnly || !isKorea(review.publisher)), [entries, domestic, includeUnknown, filters.foreignOnly]);
+  const base = useMemo(() => domestic
+    ? selectDomestic(entries, filters, edition, issueDate, '', includeUnknown)
+    : selectEntries(entries, filters), [entries, filters, domestic, edition, issueDate, includeUnknown]);
+  // Base the presence of the region selector on the loaded sources, even if filters hide them.
+  const fields = !domestic ? overseasFacets : entries.some(e => publisherFor(e.article.source)) ? domesticFacets : sharedFacets;
+  const facets = useArticleFilters(base, fields, available);
+  const selected = facets.rows;
   for (const e of selected) {
     const name = e.article.source || '매체 미확인';
     outlets.set(name,(outlets.get(name)||0)+1);
   }
-  const outletOptions = [...new Set(entries.filter(e=>isKorea(e.review.publisher)
-    || (includeUnknown && !knownCountry(e.review.publisher))).map(e=>e.article.source).filter(Boolean))].sort();
   const outsideQuery = !!(windowKst && search && (search.params.from > windowKst.from || search.params.to < windowKst.to));
   const partial = batch.partial || outsideQuery;
   const issueLabel = windowKst ? issueDate + '-' + edition : today();
@@ -262,7 +281,7 @@ export function ForeignDesk({mode,domestic=false,initialBatch,initialTitle,initi
           <input type="date" disabled={edition!=='전체'} value={edition!=='전체' ? windowKst?.[k] || '' : (connected ? query : filters)[k]} onChange={e => connected ?
             setQuery({...query,[k]:e.target.value}) : filter({[k]:e.target.value})}/></label>)}
         {connected ? <button className="fm-primary" type="submit">{busy ? '조회 중' : '뉴스 조회'}</button>
-          : <button type="button" onClick={() => {filter(defaults); if (domestic) clearDomesticFilters(batch);}}>초기화</button>}
+          : <button type="button" onClick={() => {facets.clear(); filter(defaults); setStage('전체'); if (domestic) clearDomesticFilters(batch);}}>초기화</button>}
       </form>
       {search && <div className="fm-line fm-dim">
         <span>조회 결과 · {search.params.from} ~ {search.params.to} · {search.params.keywords}</span>
@@ -270,14 +289,8 @@ export function ForeignDesk({mode,domestic=false,initialBatch,initialTitle,initi
       </div>}
       <div className="fm-filters">
         {connected && <label>결과 내 검색<input value={filters.keywords} onChange={e => filter({keywords:e.target.value})}/></label>}
-        {domestic ? <label>매체<select value={outlet} onChange={e=>{setOutlet(e.target.value);resetSelection();}}>
-          <option value="">국내 매체 전체</option>{outletOptions.map(name=><option key={name}>{name}</option>)}</select></label>
-          : <label>매체 소재국<select value={filters.publisher} onChange={e => filter({publisher:e.target.value})}>
-            <option value="">전체</option>{publishers.map(p => <option key={p}>{p}</option>)}</select></label>}
-        <label>기사 언어<select value={filters.lang} onChange={e => filter({lang:e.target.value})}>
-          <option value="">전체</option>{languages.map(l => <option key={l} value={l}>{languageNames[l] || l}</option>)}</select></label>
         {domestic ? (unknownPublishers>0 || includeUnknown) && <label className="fm-check">
-          <input type="checkbox" checked={includeUnknown} onChange={e=>{setIncludeUnknown(e.target.checked);setOutlet('');resetSelection();}}/>
+          <input type="checkbox" checked={includeUnknown} onChange={e=>{setIncludeUnknown(e.target.checked);resetSelection();}}/>
           소재국 미확인 {unknownPublishers}건도 표시</label>
           : <label className="fm-check"><input type="checkbox" checked={filters.foreignOnly} onChange={e => filter({foreignOnly:e.target.checked})}/>한국 소재 매체 제외</label>}
         <details><summary>주의 표현 설정</summary>
@@ -285,6 +298,7 @@ export function ForeignDesk({mode,domestic=false,initialBatch,initialTitle,initi
           <p className="fm-dim">표현이 일치하면 검토 대상으로 표시합니다. 실제 논조와 긴급 여부는 검수자가 판단합니다.</p>
         </details>
       </div>
+      {facets.controls({onChange:resetSelection})}
     </fieldset>
 
     {note && <p className="fm-warn" role="status">{note}</p>}

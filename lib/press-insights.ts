@@ -13,7 +13,7 @@ const subjects: [string, RegExp][] = [
   ['환경', /미세먼지|폐기물|쓰레기|수질|탄소|녹지|환경오염/g],
 ];
 
-function signals(row: Screened) {
+export function articleTopic(row: Screened) {
   const { article, match, model } = row;
   const title = article.title.normalize('NFKC').replace(/\s/g, '');
   let topic = '미분류', terms: string[] = [];
@@ -27,6 +27,13 @@ function signals(row: Screened) {
     topic = match.topic;
     basis = '모델 유사도 ' + match.similarity.toFixed(2);
   }
+  return { topic, basis };
+}
+
+function signals(row: Screened) {
+  const { match, model } = row;
+  const { topic, basis } = articleTopic(row);
+  const modeled = !!model && model !== 'keyword-only';
   const assessed = modeled && ['긍정 가능성','부정 가능성','판정 유보'].includes(match.tone);
   const negative = assessed && match.tone === '부정 가능성';
   const priority = lastChoice(row) === 'priority';
